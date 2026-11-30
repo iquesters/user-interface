@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Changed (form skeleton, section text)
+- **The loading skeleton follows the form better**: amount buttons (`"display": "buttons"`) show as button-shaped bars, and a field shown only after a choice (`showWhen`, e.g. *Your amount* after *Other amount*) isn't drawn until that choice is made (the page's values or the fields' defaults decide).
+- **A section's description keeps its line breaks** (e.g. a pass, what it includes, a note on separate lines).
+
 ## [2.5.0] - 2026-11-30
 
 ### Added (radio buttons)
