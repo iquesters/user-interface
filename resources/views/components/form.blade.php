@@ -205,6 +205,8 @@
     </div>
     @endif
     <!-- Body Section -->
+    {{-- A form with no fields (just a button, e.g. "Continue to payment"): no body placeholder at all. --}}
+    @if (count($skeletonFieldWidths) > 0 || ! ($rawSchema ?? null))
     <div class="{{ count($skeletonFieldWidths) > 0 ? '' : 'mb-4' }} placeholder-wave">
       @if (count($skeletonFieldWidths) > 0)
         <div class="row g-2 {{ ($form_mode ?: 'edit') === 'view' ? 'gy-3' : '' }}">
@@ -260,6 +262,7 @@
         </div>
       @endif
     </div>
+    @endif
     @if (count($skeletonActionRows) > 0)
     <!-- Footer Section (row-grouped, matches setupFormFooter()'s multi-row layout) -->
     @foreach ($skeletonActionRows as $rowIndex => $actionRow)
@@ -276,6 +279,13 @@
         @endforeach
       </div>
     @endforeach
+    @elseif ($skeletonButtonCount > 0 && ($rawSchema ?? null) && count($skeletonFieldWidths) === 0)
+    {{-- Just a button (a form with no fields, e.g. "Continue to payment"): a button-sized placeholder, nothing else. --}}
+    <div class="d-flex gap-2 placeholder-wave">
+      @for ($i = 0; $i < $skeletonButtonCount; $i++)
+        <div class="bg-info-subtle rounded" style="width: 160px; height: 2.5rem;"></div>
+      @endfor
+    </div>
     @elseif ($skeletonButtonCount > 0)
     <!-- Footer Section -->
     {{-- As the real buttons: the action bar's gap and line above them (lab-form-actions), button-sized placeholders. --}}
