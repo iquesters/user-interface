@@ -5,6 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-11-30
+
+### Added (radio buttons)
+- **`"display": "buttons"` on a radio field** draws its choices as a row of buttons (e.g. amounts *₹500 · ₹1,000 · Other amount*); still real radios, so values, `showWhen` and `required` work as before. An option's `"badge"` (e.g. *Suggested*) shows on it and `"highlight": true` gives it a stronger outline. An option with `"clear": true` (e.g. *No thanks*) is a plain text button, shown only once something is picked, that un-picks it.
+
+### Added
+- **The QR code library (qrcodejs 1.0.0) is served by the app** (`public/libs`, SRI-checked, on demand: `VendorLibraries::script('qrcodejs')`), so a QR code no longer depends on a CDN that a network, firewall or blocker may stop (the pay page's QR stayed empty).
+
+### Fixed (forms that are just a button)
+- **A button-only form loads as a button**: a form with no fields (e.g. *Continue to payment*, *Unlock for changes*, *Send again*) showed the generic form skeleton (big field boxes) while loading; it now shows one button-sized placeholder.
+- Once loaded, such a form's button has no action-bar line or gap above it, so it sits in line with the buttons next to it.
+
 ### Added (repeater)
 - **A row's field may follow a field of the form around it**: a sub-field's `showWhen` naming a field the row doesn't have looks it up in the form (e.g. each guest's meal shows only while the form's *How will you attend?* is *In person*). Rows added later follow it too; a hidden field isn't required or sent.
 - **`requiredWhen`** on a repeater sub-field: `{"field": "member", "equals": true}` keeps the field shown but required (with its star) only while that sibling has the value, e.g. a guest's email and mobile, needed only for a guest joining as a member. Works with `showWhen` (a hidden field is never required).

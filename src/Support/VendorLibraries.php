@@ -55,6 +55,22 @@ final class VendorLibraries
         return new HtmlString(implode("\n", $tags));
     }
 
+    /** The <script> tag of one on-demand library (scope "page"), e.g. "qrcodejs" for a page that draws a QR code. */
+    public static function script(string $name): HtmlString
+    {
+        foreach (self::all() as $lib) {
+            if ($lib['name'] === $name && $lib['type'] === 'js') {
+                return new HtmlString(sprintf(
+                    '<script src="%s" integrity="%s" crossorigin="anonymous" referrerpolicy="no-referrer"></script>',
+                    e(self::url($lib)),
+                    e($lib['integrity'])
+                ));
+            }
+        }
+
+        return new HtmlString('');
+    }
+
     public static function source(): string
     {
         try {
@@ -81,7 +97,8 @@ final class VendorLibraries
     {
         return array_values(array_filter(
             self::all(),
-            fn ($lib) => $lib['type'] === $type && (! $isAuthPage || $lib['scope'] === 'all')
+            // "page" libraries load only where a page asks for them (script()).
+            fn ($lib) => $lib['type'] === $type && $lib['scope'] !== 'page' && (! $isAuthPage || $lib['scope'] === 'all')
         ));
     }
 

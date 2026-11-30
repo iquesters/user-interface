@@ -107,6 +107,15 @@ form.needs-validation .invalid-feedback {
     color: #fff;
 }
 
+/* A form that is just a button (no fields, e.g. "Continue to payment"): no line or gap above it. */
+form.lab-form:not(:has(input:not([type="hidden"]), select, textarea)) .lab-form-actions {
+    position: static;
+    margin-top: 0;
+    padding: 0;
+    border-top: 0;
+    background: transparent;
+}
+
 /* ---- Phones ---- */
 @media (max-width: 575.98px) {
     .lab-form-section > .lab-form-section-header {
@@ -169,4 +178,32 @@ form.needs-validation .invalid-feedback {
     font-size: 1.15rem;
     font-weight: 700;
     color: var(--bs-emphasis-color);
+}
+
+/* ---- Radio choices as buttons ("display": "buttons", e.g. donation amounts) ---- */
+.ui-radio-buttons .btn {
+    min-width: 5.5rem;
+    min-height: 2.6rem;
+    border-radius: 0.7rem;
+    font-weight: 600;
+}
+/* The suggested choice: a thicker outline until something is picked. */
+.ui-radio-buttons .ui-radio-button-highlight {
+    border-width: 2px;
+}
+.ui-radio-buttons .ui-radio-button {
+    padding-top: 0.55rem; /* room for a badge above its button */
+}
+.ui-radio-buttons .ui-radio-button-badge {
+    font-size: 0.65rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+/* "No thanks" (a "clear" option): plain text, not a choice. */
+.ui-radio-buttons .ui-radio-button-clear {
+    min-width: 0;
+    font-weight: 500;
+}
+.ui-radio-buttons .ui-radio-button-clear:hover {
+    color: var(--bs-emphasis-color) !important;
 }

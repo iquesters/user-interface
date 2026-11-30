@@ -1,5 +1,5 @@
 {
-    "_comment": "Third-party libraries the layouts load. Single source for the Blade layouts (Support\\VendorLibraries) and `npm run libs` (scripts/fetch-vendor-libs.mjs), which downloads each file into public/libs/{local} and verifies it against its SRI hash. `scope`: all = every page, app = not on auth pages.",
+    "_comment": "Third-party libraries the layouts load. Single source for the Blade layouts (Support\\VendorLibraries) and `npm run libs` (scripts/fetch-vendor-libs.mjs), which downloads each file into public/libs/{local} and verifies it against its SRI hash. `scope`: all = every page, app = not on auth pages, page = only where a page asks for it (VendorLibraries::script(name)).",
     "libraries": [
         {
             "name": "jquery",
@@ -56,6 +56,14 @@
             "cdn": "https://cdn.jsdelivr.net/npm/jsoneditor@10.1.0/dist/jsoneditor.min.js",
             "integrity": "sha384-XMmehxwkAgGyArCAd+T/AHykv4Ws/sOgqfB8vMvHBXvmeuQ5LtfMCo0a4TiFjk+7",
             "local": "jsoneditor/10.1.0/jsoneditor.min.js"
+        },
+        {
+            "name": "qrcodejs",
+            "type": "js",
+            "scope": "page",
+            "cdn": "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
+            "integrity": "sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU",
+            "local": "qrcodejs/1.0.0/qrcode.min.js"
         }
     ]
 }

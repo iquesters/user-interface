@@ -157,7 +157,22 @@ async function addField(field, addTo,formMeta) {
             fragment.appendChild(createLabel(field.label, null, [STYLE_CLASS.FORM_LABEL], Boolean(field.required)));
         }
 
-        if (Array.isArray(field.options)) {
+        if (Array.isArray(field.options) && field.display === 'buttons') {
+            // "display": "buttons": the choices as a row of buttons (e.g. amounts: ₹500 · ₹1,000 · Other);
+            // an option's "badge" (e.g. "Most chosen") shows on it, its "highlight": true makes it stand out.
+            // An option with "clear": true (e.g. "No thanks") is not a choice: a plain text button, shown only
+            // once something is picked, that un-picks it (nothing picked = nothing chosen).
+            const row = document.createElement(HTML_TAG.DIV);
+            row.className = 'd-flex flex-wrap gap-2 align-items-end ui-radio-buttons';
+            field.options.forEach(opt => row.appendChild(opt.clear ? createClearButton(row, opt) : createOptionButton(field, opt)));
+            const syncClear = () => {
+                const picked = [...row.querySelectorAll('input[type="radio"]')].some(el => el.checked);
+                row.querySelectorAll('.ui-radio-button-clear').forEach(btn => btn.classList.toggle('d-none', !picked));
+            };
+            row.addEventListener('change', syncClear);
+            syncClear();
+            fragment.appendChild(row);
+        } else if (Array.isArray(field.options)) {
             // Short choices (e.g. Veg / Non-veg) sit on one row; "inline": true/false decides it.
             const inline = field.inline ?? (field.options.length <= 3 && field.options.every(opt => String(opt?.label ?? opt?.text ?? '').length <= 24));
             field.options.forEach(opt => {
@@ -876,6 +891,56 @@ function markLabelRequired(label) {
     label.appendChild(star);
 }
 
+
+// A radio option drawn as a button ("display": "buttons"): the input stays a real
+// radio (hidden, Bootstrap's btn-check), so values, showWhen and validation work as usual.
+function createOptionButton(field, opt) {
+    const wrap = document.createElement(HTML_TAG.DIV);
+    wrap.className = 'ui-radio-button';
+
+    const input = document.createElement(HTML_TAG.INPUT);
+    input.type = INPUT_TYPE.RADIO;
+    input.id = `${getFieldDomId(field)}-${opt.value}`;
+    input.name = field.id;
+    input.value = opt.value;
+    input.autocomplete = 'off';
+    input.className = 'btn-check';
+    if (field.value !== null && field.value !== undefined && String(field.value) === String(opt.value)) {
+        input.checked = true;
+    }
+    if (field.required) {
+        input.required = true;
+    }
+
+    const label = document.createElement('label');
+    label.htmlFor = input.id;
+    label.className = 'btn btn-outline-primary position-relative' + (opt.highlight ? ' ui-radio-button-highlight' : '');
+    label.textContent = opt.label || opt.text || String(opt.value);
+    if (opt.badge) {
+        const badge = document.createElement('span');
+        badge.className = 'position-absolute top-0 start-50 translate-middle badge rounded-pill text-bg-warning ui-radio-button-badge';
+        badge.textContent = opt.badge;
+        label.appendChild(badge);
+    }
+
+    wrap.append(input, label);
+    return wrap;
+}
+
+// A "clear": true option of a buttons radio ("No thanks"): un-picks the choice, then tells the
+// form (change event), so showWhen fields hide and listeners (e.g. a live total) update.
+function createClearButton(row, opt) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-link text-decoration-none text-muted px-2 ui-radio-button-clear d-none';
+    button.textContent = opt.label || opt.text || 'Clear';
+    button.addEventListener('click', () => {
+        const radios = [...row.querySelectorAll('input[type="radio"]')];
+        radios.forEach(el => { el.checked = false; });
+        (radios[0] || row).dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    return button;
+}
 
 // ✅ Create radio/checkbox option div
 function createOptionInput(field, opt, type) {
