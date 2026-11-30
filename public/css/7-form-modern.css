@@ -32,6 +32,8 @@
     font-size: 0.82rem;
     color: var(--bs-secondary-color);
     margin-bottom: 0.4rem;
+    /* A description with line breaks shows them (e.g. a pass, what it includes, a note). */
+    white-space: pre-line;
 }
 /* Inputs stand out on the panel. */
 .lab-form-section form.needs-validation .form-control,

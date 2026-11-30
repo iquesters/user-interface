@@ -56,8 +56,31 @@
                 || ! empty($decodedSchema['info']['innerHTML']);
 
             $skeletonMode = $form_mode ?: 'edit';
+            // The starting values (the page's formData, else each field's default), so a field
+            // shown only on a choice ("showWhen", e.g. an amount after "Other amount") isn't drawn
+            // until that choice is made: the same test as matches() in form.js.
+            $skeletonValues = collect($decodedSchema['fields'] ?? [])->filter(fn ($f) => isset($f['id']) && array_key_exists('default', $f))
+                ->mapWithKeys(fn ($f) => [$f['id'] => $f['default']])->all();
+            $skeletonValues = array_merge($skeletonValues, is_array($decodedData = json_decode((string) ($formData ?? ''), true)) ? $decodedData : []);
+            $skeletonShown = function (array $field) use ($skeletonValues): bool {
+                $when = $field['showWhen'] ?? null;
+                if (! is_array($when) || ! isset($when['field']) || ! array_key_exists('equals', $when)) {
+                    return true;
+                }
+                $value = $skeletonValues[$when['field']] ?? null;
+                foreach ((array) $when['equals'] as $want) {
+                    if (is_bool($want)
+                        ? in_array($value, [true, 1, '1', 'true'], true) === $want
+                        : (string) ($value ?? '') === (string) $want) {
+                        return true;
+                    }
+                }
+
+                return false;
+            };
             $skeletonFieldWidths = collect($decodedSchema['fields'] ?? [])
                 ->filter(fn ($field) => ! in_array($field['type'] ?? null, ['hidden', 'section'], true))
+                ->filter(fn ($field) => $skeletonShown($field))
                 // "showIn": the field only exists in those modes (see isFieldShownInMode in form.js).
                 ->filter(fn ($field) => ! is_array($field['showIn'] ?? null) || in_array($skeletonMode, $field['showIn'], true))
                 ->map(function ($field) use ($defaultFieldSize) {
@@ -96,6 +119,10 @@
                         'height' => $height,
                         // View-mode picture: a square placeholder, like renderReadOnlyImage().
                         'image' => ($field['type'] ?? null) === 'image' ? ($field['maxWidth'] ?? '240px') : null,
+                        // A radio drawn as buttons ("display": "buttons"): that many button-shaped bars ("clear" ones aren't shown at first).
+                        'buttons' => ($field['type'] ?? null) === 'radio' && ($field['display'] ?? null) === 'buttons'
+                            ? count(array_filter((array) ($field['options'] ?? []), fn ($o) => empty($o['clear'])))
+                            : 0,
                     ];
                 })
                 ->values()
@@ -232,7 +259,15 @@
                 <div class="d-flex align-items-center mb-2" style="height: 1.5rem;">
                     <div class="bg-info-subtle rounded col-5" style="height: 1rem;"></div>
                 </div>
-                <div class="bg-info-subtle rounded col-12" style="height: {{ $skeletonField['height'] }};"></div>
+                @if ($skeletonField['buttons'] ?? 0)
+                    <div class="d-flex flex-wrap gap-2">
+                        @for ($b = 0; $b < $skeletonField['buttons']; $b++)
+                            <div class="bg-info-subtle" style="width: 5.5rem; height: 2.6rem; border-radius: 0.7rem;"></div>
+                        @endfor
+                    </div>
+                @else
+                    <div class="bg-info-subtle rounded col-12" style="height: {{ $skeletonField['height'] }};"></div>
+                @endif
             </div>
           @endforeach
         </div>
