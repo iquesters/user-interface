@@ -58,6 +58,20 @@ class UserInterfaceConf extends BaseConf
     /** Roles that see that line, comma separated; empty: everyone signed in. */
     protected string $form_schema_label_roles;
 
+    /**
+     * Error pages (404, 500…) for people not signed in, and every server error
+     * (signed in, they use the app layout): a Google Fonts family name, e.g.
+     * "Inter", "Poppins"; the button and icon colour; the page background; the
+     * text colour (#rrggbb). See Support\ErrorPages.
+     */
+    protected string $error_page_font;
+
+    protected string $error_page_color;
+
+    protected string $error_page_background;
+
+    protected string $error_page_text_color;
+
     protected function prepareDefault(BaseConf $default_values)
     {
         $default_values->auth_layout = 'userinterface::layouts.auth';
@@ -78,6 +92,10 @@ class UserInterfaceConf extends BaseConf
         $default_values->terms_url = '';
         $default_values->form_schema_label = 'debug';
         $default_values->form_schema_label_roles = 'super-admin';
+        $default_values->error_page_font = 'Inter';
+        $default_values->error_page_color = '#2563eb';
+        $default_values->error_page_background = '#f5f6fa';
+        $default_values->error_page_text_color = '#1f2330';
     }
 
     protected function rules(): array
@@ -96,6 +114,10 @@ class UserInterfaceConf extends BaseConf
             'terms_url' => 'nullable|url:http,https|max:2048',
             'form_schema_label' => 'in:debug,always,never',
             'form_schema_label_roles' => 'nullable|string|max:500',
+            'error_page_font' => ['nullable', 'string', 'regex:/^[A-Za-z0-9 ]{2,60}$/'],
+            'error_page_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'error_page_background' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'error_page_text_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ];
     }
 }

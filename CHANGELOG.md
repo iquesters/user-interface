@@ -3,7 +3,16 @@
 All notable changes to this package are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [2.7.0] - 2026-12-01
+
+### Added (error pages)
+- **Error pages for every app** (404, 403, 401, 419 page expired, 429, 500, 503; any other 4xx/5xx gets a general page): a clear title, a plain message, *Go to home* and *Go back* / *Try again* (*Sign in* for a visitor on 401/403/419).
+  - **Signed in:** inside the normal app layout (menu and all); *Go to home* opens the dashboard.
+  - **Not signed in, and every server error (5xx):** a page of its own that needs no database. New settings **`error_page_font`** (a Google Fonts family, default *Inter*), **`error_page_color`** (buttons and icon, `#2563eb`), **`error_page_background`** (`#f5f6fa`), **`error_page_text_color`** (`#1f2330`).
+  - Left to Laravel: JSON requests, errors with `APP_DEBUG` on, and any code the app has its own `resources/views/errors/{code}.blade.php` for. The views can be overridden in `resources/views/vendor/userinterface/errors/` (`app`, `guest`).
+  - A `Route::fallback` (with the `web` middleware) makes unknown addresses 404 with the session loaded, so signed-in people see their layout; an app's own fallback replaces it.
+
+## [2.6.0] - 2026-11-30
 
 ### Changed (form skeleton, section text)
 - **The loading skeleton follows the form better**: amount buttons (`"display": "buttons"`) show as button-shaped bars, and a field shown only after a choice (`showWhen`, e.g. *Your amount* after *Other amount*) isn't drawn until that choice is made (the page's values or the fields' defaults decide).

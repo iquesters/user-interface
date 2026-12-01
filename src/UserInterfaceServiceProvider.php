@@ -12,6 +12,7 @@ use Iquesters\UserInterface\Install\InstallSteps;
 use Iquesters\UserInterface\Models\FormSchema;
 use Iquesters\UserInterface\Models\TableSchema;
 use Iquesters\UserInterface\Support\Assets;
+use Iquesters\UserInterface\Support\ErrorPages;
 use Iquesters\UserInterface\Support\InfoPages;
 use Iquesters\UserInterface\Support\NavigationMenu;
 use Iquesters\UserInterface\Support\RecordComponents;
@@ -59,6 +60,9 @@ class UserInterfaceServiceProvider extends BaseServiceProvider
         }
 
         Assets::registerRoutes();
+
+        // Error pages (404, 403, 419, 429, 500, 503…) for every app; see Support\ErrorPages.
+        ErrorPages::register();
 
         $this->app->instance('app.layout', ConfProvider::from(Module::USER_INFE)->app_layout);
 

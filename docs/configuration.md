@@ -30,6 +30,14 @@ There is no `config/userinterface.php` and no `.env` keys; the DB is the only so
 | `small_screen_featured_position` | `center` | `center`, `left` or `right` |
 | `snackbar_conf.*` | | Toast position, stacking and timing |
 | `vendor_assets` | `local` | Third-party JS/CSS (jQuery, Bootstrap, Font Awesome, DataTables, JSON Editor): `local` = self-hosted copies shipped in `public/libs`, `cdn` = public CDNs. See [frontend-assets.md](frontend-assets.md) |
+| `error_page_font` | `Inter` | Error pages (404, 500…) for people not signed in and every server error: a Google Fonts family name, e.g. `Poppins` |
+| `error_page_color` | `#2563eb` | Those pages' buttons and icon |
+| `error_page_background` | `#f5f6fa` | Those pages' background |
+| `error_page_text_color` | `#1f2330` | Those pages' text |
+
+## Error pages
+
+`Support\ErrorPages` shows 404, 403, 401, 419, 429, 500 and 503 pages (others get a general page). Signed in: inside the app layout (`userinterface::errors.app`). Not signed in, and every 5xx: a page of its own that needs no database (`userinterface::errors.guest`), styled by the four `error_page_*` settings. JSON requests, `APP_DEBUG` on, and codes with the app's own `resources/views/errors/{code}.blade.php` are left to Laravel. Override the views in `resources/views/vendor/userinterface/errors/`.
 
 ## Auth layout notes
 
