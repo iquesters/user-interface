@@ -64,6 +64,10 @@ class UserInterfaceServiceProvider extends BaseServiceProvider
         // Error pages (404, 403, 419, 429, 500, 503…) for every app; see Support\ErrorPages.
         ErrorPages::register();
 
+        // Dates and times in each person's own zone and format, on every web page whatever its
+        // layout (settings local_time_script / local_time_exclude; a page can opt out).
+        $this->app['router']->pushMiddlewareToGroup('web', \Iquesters\UserInterface\Http\Middleware\InjectLocalTimeScript::class);
+
         $this->app->instance('app.layout', ConfProvider::from(Module::USER_INFE)->app_layout);
 
         // Modules for the navigation, shared with every view (host-app views may

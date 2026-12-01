@@ -1,6 +1,6 @@
 {
     "file": "dist/userinterface.js",
-    "hash": "2f465f61e04d",
+    "hash": "2e265819cef9",
     "sources": [
         "js/00-ui-shared-constants.js",
         "js/api-client.js",
@@ -28,6 +28,7 @@
         "js/form/validation/textarea-validation.js",
         "js/grouped-collection-filter.js",
         "js/image-changer.js",
+        "js/local-time.js",
         "js/modal.js",
         "js/production-performance.js",
         "js/recaptcha.js",

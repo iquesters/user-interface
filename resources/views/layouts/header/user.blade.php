@@ -18,10 +18,11 @@
 
     if ($lastLoginRaw) {
         try {
-            $lastLogin = Carbon::parse($lastLoginRaw)->timezone('Asia/Kolkata');
+            // Stored in UTC; shown in the viewer's own time zone.
+            $lastLogin = \Iquesters\Foundation\Support\LocalTime::at($lastLoginRaw) ?? throw new Exception('bad time');
             $lastLoginFormatted = $lastLogin->isToday()
-                ? $lastLogin->format('h:i A')                    // Example: 03:45 PM
-                : $lastLogin->format('d M Y, h:i A');            // Example: 12 Oct 2025 03:45 PM
+                ? $lastLogin->format(\Iquesters\Foundation\Support\LocalTime::style('time'))       // 3:45 PM / 15:45
+                : $lastLogin->format(\Iquesters\Foundation\Support\LocalTime::style('datetime')); // the viewer's date format
         } catch (Exception $e) {
             $lastLoginFormatted = 'Unknown';
         }
