@@ -12,6 +12,11 @@ Route::middleware(['web'])->group(function () {
     Route::get('/privacy-policy', [InfoPageController::class, 'privacy'])->name('ui.privacy');
     Route::get('/terms-conditions', [InfoPageController::class, 'terms'])->name('ui.terms');
 
+    // An address no route matches: 404 with the session loaded, so someone signed in gets
+    // the error page inside their app layout (Support\ErrorPages). An app's own
+    // Route::fallback (loaded after this) replaces it.
+    Route::fallback(fn () => abort(404));
+
     Route::middleware(['auth'])->group(function () {
 
         // domain/list/{table_schema_id}
