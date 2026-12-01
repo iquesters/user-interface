@@ -72,6 +72,17 @@ class UserInterfaceConf extends BaseConf
 
     protected string $error_page_text_color;
 
+    /**
+     * Dates and times in each person's own time zone and format: the script
+     * (public/js/local-time.js) added to every web page before </body>
+     * (Http\Middleware\InjectLocalTimeScript). Off: never added. Exclude:
+     * addresses left alone, comma separated (e.g. "admin/print/*, embed/*");
+     * one page can also opt out with <meta name="iq-local-time" content="off">.
+     */
+    protected bool $local_time_script;
+
+    protected string $local_time_exclude;
+
     protected function prepareDefault(BaseConf $default_values)
     {
         $default_values->auth_layout = 'userinterface::layouts.auth';
@@ -96,6 +107,8 @@ class UserInterfaceConf extends BaseConf
         $default_values->error_page_color = '#2563eb';
         $default_values->error_page_background = '#f5f6fa';
         $default_values->error_page_text_color = '#1f2330';
+        $default_values->local_time_script = true;
+        $default_values->local_time_exclude = '';
     }
 
     protected function rules(): array
@@ -118,6 +131,8 @@ class UserInterfaceConf extends BaseConf
             'error_page_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'error_page_background' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'error_page_text_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'local_time_script' => 'boolean',
+            'local_time_exclude' => 'nullable|string|max:1000',
         ];
     }
 }

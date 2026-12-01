@@ -34,6 +34,8 @@ There is no `config/userinterface.php` and no `.env` keys; the DB is the only so
 | `error_page_color` | `#2563eb` | Those pages' buttons and icon |
 | `error_page_background` | `#f5f6fa` | Those pages' background |
 | `error_page_text_color` | `#1f2330` | Those pages' text |
+| `local_time_script` | `true` | Add `public/js/local-time.js` before `</body>` on every web page (each person's own time zone and date format). Off: never |
+| `local_time_exclude` | empty | Addresses it is not added to, comma separated, e.g. `admin/print/*, embed/*`. One page can also opt out with `<meta name="iq-local-time" content="off">` |
 
 ## Error pages
 

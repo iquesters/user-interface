@@ -3,6 +3,13 @@
 All notable changes to this package are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed (dates and times the way each viewer wants)
+- **The device's time zone and date format, on every page**: the new `public/js/local-time.js` (loaded on every app page; app.js no longer has its own copy) sets the cookies `iq_tz` (e.g. `Asia/Kolkata`) and `iq_fmt` (the device's date order and clock, e.g. `dmy-12`, `mdy-24`) on each page, so the server shows dates and times that way (foundation `LocalTime`); a new session or another country is picked up straight away. It replaces the one-time `POST /timezone` that stopped after the first session. Display only.
+- **Last login** in the user menu: the viewer's time zone and format (was fixed to India time). Needs foundation 2.3.
+- **On every web page, whatever its layout**: middleware (`InjectLocalTimeScript`, in the `web` group) adds `local-time.js` just before `</body>` of any HTML page that doesn't load it yet (an app's own website, a module's standalone page, a custom layout), so visitors see times in their browser's zone and format from the first page: the times the server marked (foundation `LocalTime::html`) are rewritten in the browser. JSON, downloads, CSV and redirects are left alone. To opt out: the setting **`local_time_script`** (off: never), the setting **`local_time_exclude`** (addresses, e.g. `admin/print/*, embed/*`), or one page with `<meta name="iq-local-time" content="off">`.
+
 ## [2.7.0] - 2026-12-01
 
 ### Added (error pages)

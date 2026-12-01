@@ -207,31 +207,4 @@ function copyText(elementId, icon) {
     }, 1200);
 }
 
-// -----------------------------
-// Immediately Invoked Function Expression (IIFE)
-// This code runs as soon as the page loads
-// -----------------------------
-(function () {
-
-    // Check if the timezone has already been sent in this browser session
-    if (!localStorage.getItem('timezone_sent')) {
-
-        // Get the device/browser timezone from the user's system settings
-        // Example output: "Asia/Kolkata", "America/New_York"
-        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-        // Send the timezone to the Laravel backend using a POST request
-        fetch(window.TIMEZONE_STORE_URL, {
-            method: "POST", // HTTP method
-            headers: {
-                "Content-Type": "application/json", // We are sending JSON data
-                "X-CSRF-TOKEN": window.CSRF_TOKEN     // Include CSRF token for security
-            },
-            body: JSON.stringify({ timezone }) // Convert timezone to JSON
-        }).then(() => {
-            // After successfully sending, mark it as sent in localStorage
-            // This ensures we don't send the timezone on every page load
-            localStorage.setItem('timezone_sent', '1');
-        });
-    }
-})();
+// The device's time zone and date format (cookies iq_tz, iq_fmt): public/js/local-time.js.
