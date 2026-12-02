@@ -83,6 +83,13 @@ class UserInterfaceConf extends BaseConf
 
     protected string $local_time_exclude;
 
+    /**
+     * The bulk actions on selected list rows (Archive, Delete, Duplicate, Export,
+     * Edit, Status, Assign, More). Off until they work: the buttons and the
+     * "Select any row for bulk actions" hint are not shown; rows can still be ticked.
+     */
+    protected bool $bulk_actions;
+
     protected function prepareDefault(BaseConf $default_values)
     {
         $default_values->auth_layout = 'userinterface::layouts.auth';
@@ -109,6 +116,7 @@ class UserInterfaceConf extends BaseConf
         $default_values->error_page_text_color = '#1f2330';
         $default_values->local_time_script = true;
         $default_values->local_time_exclude = '';
+        $default_values->bulk_actions = false;
     }
 
     protected function rules(): array
@@ -133,6 +141,7 @@ class UserInterfaceConf extends BaseConf
             'error_page_text_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'local_time_script' => 'boolean',
             'local_time_exclude' => 'nullable|string|max:1000',
+            'bulk_actions' => 'boolean',
         ];
     }
 }

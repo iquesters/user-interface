@@ -61,3 +61,26 @@
     border: 1px solid var(--bs-danger);
     color: var(--bs-danger);
 }
+/*
+ * Close (×) buttons on the page's own background: the record side panel, modal and
+ * offcanvas headers. Some themes (Flatly) draw .btn-close white, which vanishes on a
+ * white header; draw the × in the page's text colour instead (dark on light themes,
+ * light on dark ones). Alerts and toasts keep the theme's own × (coloured boxes).
+ */
+.inbox-detail-header .btn-close:not(.btn-close-white),
+.modal-header .btn-close:not(.btn-close-white),
+.offcanvas-header .btn-close:not(.btn-close-white) {
+    background: var(--bs-body-color);
+    -webkit-mask: var(--bs-btn-close-bg) center / 1em auto no-repeat;
+    mask: var(--bs-btn-close-bg) center / 1em auto no-repeat;
+    filter: none;
+    opacity: .6;
+}
+.inbox-detail-header .btn-close:not(.btn-close-white):hover,
+.inbox-detail-header .btn-close:not(.btn-close-white):focus,
+.modal-header .btn-close:not(.btn-close-white):hover,
+.modal-header .btn-close:not(.btn-close-white):focus,
+.offcanvas-header .btn-close:not(.btn-close-white):hover,
+.offcanvas-header .btn-close:not(.btn-close-white):focus {
+    opacity: 1;
+}

@@ -6,6 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Fixed
+- **The bulk-action buttons on lists are hidden** (Archive, Delete, Duplicate, Export, Edit, Status, Assign, More): they did nothing yet. The *Select any row for bulk actions* hint goes too; Refresh and the row checkboxes stay. New setting `bulk_actions` (default off) brings them back once they work.
+- **The record side panel's close (×) button is visible on every theme.** Some themes (Flatly) draw it white, so it vanished on the white panel header; it now takes the page's text colour (dark on light themes, light on dark ones). Modal and offcanvas headers too. Alerts and toasts keep the theme's own ×.
+
+## [2.9.0] - 2026-12-02
+
+### Fixed
 - **A list's search, sort and page size stay in the address bar on any page**, not only on `/list/…`: a list placed on a module page (an event's attendees) keeps `?q`, `?sort`, `?page`, `?per_page` across a reload (only when the page has one list, so two lists don't overwrite each other).
 - **Sorting by several columns** (Shift-click) is kept in the URL: `?sort=status,-created_at` (one column stays `?sort=name&dir=desc`).
 - **The chosen page size is remembered** for each list on this browser, so opening the list again from the menu keeps it (the URL's `per_page` first, then the last choice, then the list's default).
