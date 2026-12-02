@@ -436,7 +436,9 @@ async function initLabTable(tableElement) {
     }
 
     // Initialize cache
-    const cache = new EntityCache(entity, entriesPerPage);
+    // Page size: the URL's ?per_page (applied by DataTables), else this viewer's last choice, else the list's.
+    const rememberedLength = typeof rememberedTablePageLength === 'function' ? rememberedTablePageLength(tableElement.id) : null;
+    const cache = new EntityCache(entity, rememberedLength || entriesPerPage);
     entityCaches.set(entity, cache);
 
     // DataTables will perform the first fetch; keep the cache empty until then.

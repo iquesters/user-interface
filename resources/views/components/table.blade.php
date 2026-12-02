@@ -233,7 +233,7 @@
     </div>
 
     {{-- DataTable --}}
-    <div class="lab-table-shell position-relative d-flex flex-column flex-grow-1 overflow-hidden" style="min-height: 0;">
+    <div class="lab-table-shell position-relative d-flex flex-column flex-grow-1 overflow-hidden" style="min-height: 0; min-width: 0; max-width: 100%;">
         @include('userinterface::ui.inc.list-skeleton')
         <table id="{{ $table_schema->uid }}" class="lab-table d-none" @if (! empty($dataUrl)) data-data-url="{{ $dataUrl }}" @endif></table>
     </div>

@@ -115,6 +115,8 @@ function renderInboxView(tableElement, cache, dtConfig, entityName, schema, targ
     
     // Create DataTable
     const listTable = document.createElement('table');
+    // Same remembered page size as the list's table view.
+    listTable.dataset.lengthKey = tableElement.id;
     listTable.__sourceTable = tableElement;
     container.__listTable = listTable;
     listTable.className = `table table-bordered table-hover ${TABLE_SELECTOR_INBOX_LIST.slice(1)}`;
