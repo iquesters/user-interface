@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed
+- **A list's search, sort and page size stay in the address bar on any page**, not only on `/list/…`: a list placed on a module page (an event's attendees) keeps `?q`, `?sort`, `?page`, `?per_page` across a reload (only when the page has one list, so two lists don't overwrite each other).
+- **Sorting by several columns** (Shift-click) is kept in the URL: `?sort=status,-created_at` (one column stays `?sort=name&dir=desc`).
+- **The chosen page size is remembered** for each list on this browser, so opening the list again from the menu keeps it (the URL's `per_page` first, then the last choice, then the list's default).
+- A list no longer makes its page wider than the screen (the side panel's close button, the search box and page buttons were pushed out of view).
+
+## [2.8.0] - 2026-12-01
+
 ### Changed (dates and times the way each viewer wants)
 - **The device's time zone and date format, on every page**: the new `public/js/local-time.js` (loaded on every app page; app.js no longer has its own copy) sets the cookies `iq_tz` (e.g. `Asia/Kolkata`) and `iq_fmt` (the device's date order and clock, e.g. `dmy-12`, `mdy-24`) on each page, so the server shows dates and times that way (foundation `LocalTime`); a new session or another country is picked up straight away. It replaces the one-time `POST /timezone` that stopped after the first session. Display only.
 - **Last login** in the user menu: the viewer's time zone and format (was fixed to India time). Needs foundation 2.3.

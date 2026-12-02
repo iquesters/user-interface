@@ -9583,6 +9583,8 @@ function renderInboxView(tableElement, cache, dtConfig, entityName, schema, targ
     
     // Create DataTable
     const listTable = document.createElement('table');
+    // Same remembered page size as the list's table view.
+    listTable.dataset.lengthKey = tableElement.id;
     listTable.__sourceTable = tableElement;
     container.__listTable = listTable;
     listTable.className = `table table-bordered table-hover ${TABLE_SELECTOR_INBOX_LIST.slice(1)}`;
@@ -10357,7 +10359,9 @@ async function initLabTable(tableElement) {
     }
 
     // Initialize cache
-    const cache = new EntityCache(entity, entriesPerPage);
+    // Page size: the URL's ?per_page (applied by DataTables), else this viewer's last choice, else the list's.
+    const rememberedLength = typeof rememberedTablePageLength === 'function' ? rememberedTablePageLength(tableElement.id) : null;
+    const cache = new EntityCache(entity, rememberedLength || entriesPerPage);
     entityCaches.set(entity, cache);
 
     // DataTables will perform the first fetch; keep the cache empty until then.
@@ -12718,6 +12722,7 @@ function isClickInsideRecord(event) {
  *                                                   in place of the table (left out when it
  *                                                   is the table's default)
  *   ?q=term  &sort=field&dir=asc|desc  &page=2  &per_page=25
+ *   ?sort=status,-created_at                        several columns (Shift-click), "-" = descending
  *
  * Opening, closing or switching a record or the view mode adds a history
  * entry (Back undoes it); search, sort and paging replace the current one.
@@ -12843,12 +12848,69 @@ function setTableUrlQuery(values = {}, { push = false } = {}) {
 }
 
 /**
+ * The query a list's search, sort and paging live in: the /list/{table} URL's,
+ * or on any other page (a list placed on a module page, e.g. an event's
+ * attendees) the page's own query when that page has one list only, so two
+ * lists never fight over ?q and ?sort. Null: leave the URL alone.
+ */
+function tableUrlListQuery() {
+    const state = parseTableUrl();
+    if (state) return state.query;
+
+    return document.querySelectorAll(TABLE_SELECTOR_LAB_TABLE).length === 1
+        ? new URL(window.location.href).searchParams
+        : null;
+}
+
+/** Set (or remove) a list's search / sort / paging parameters on any page with one list. */
+function setTableListQuery(values = {}) {
+    if (parseTableUrl()) {
+        setTableUrlQuery(values);
+        return;
+    }
+    const query = tableUrlListQuery();
+    if (!query) return;
+
+    Object.entries(values).forEach(([key, value]) => {
+        if (value === null || value === undefined || value === '') {
+            query.delete(key);
+        } else {
+            query.set(key, String(value));
+        }
+    });
+    const search = query.toString();
+    writeTableUrl(window.location.pathname + (search ? `?${search}` : '') + window.location.hash, false);
+}
+
+/**
+ * The page size this viewer last chose for a list (this browser only), or null.
+ * A convenience: storage may be blocked (private window), then it's the default.
+ */
+function rememberedTablePageLength(tableId) {
+    try {
+        const value = parseInt(window.localStorage.getItem(`iq-table-length:${tableId}`) || '', 10);
+        return value > 0 ? value : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function rememberTablePageLength(tableId, length) {
+    try {
+        window.localStorage.setItem(`iq-table-length:${tableId}`, String(length));
+    } catch (e) {
+        // Storage blocked: the URL still keeps it (?per_page).
+    }
+}
+
+/**
  * DataTables options from the URL: search term, page size, first row and
- * (sortFields given) the sorted column. sortFields: server field per column index.
+ * (sortFields given) the sorted column(s). sortFields: server field per column index.
  */
 function tableUrlDataTableOptions(sortFields = [], defaultLength = 10) {
-    const state = parseTableUrl();
-    if (!state) return {};
+    const query = tableUrlListQuery();
+    if (!query) return {};
+    const state = { query };
 
     const options = {};
     const q = state.query.get('q');
@@ -12860,12 +12922,25 @@ function tableUrlDataTableOptions(sortFields = [], defaultLength = 10) {
     if (perPage > 0) options.pageLength = perPage;
     if (page > 1) options.displayStart = (page - 1) * (perPage > 0 ? perPage : (defaultLength || 10));
 
-    const sortIndex = sort && Array.isArray(sortFields) ? sortFields.indexOf(sort) : -1;
-    if (sortIndex > 0) {
-        options.order = [[sortIndex, state.query.get('dir') === 'desc' ? 'desc' : 'asc']];
+    if (sort && Array.isArray(sortFields)) {
+        const order = parseTableUrlSort(sort, state.query.get('dir'))
+            .map(({ field, dir }) => [sortFields.indexOf(field), dir])
+            .filter(([index]) => index > 0);
+        if (order.length) options.order = order;
     }
 
     return options;
+}
+
+/**
+ * The URL's sort as [{field, dir}]: "name" (with dir=desc for one column, as
+ * before) or "status,-created_at" for several columns.
+ */
+function parseTableUrlSort(sort, dir = null) {
+    const parts = String(sort || '').split(',').map(part => part.trim()).filter(Boolean);
+    return parts.map(part => part.startsWith('-')
+        ? { field: part.slice(1), dir: 'desc' }
+        : { field: part, dir: parts.length === 1 && dir === 'desc' ? 'desc' : 'asc' });
 }
 
 /**
@@ -12874,7 +12949,15 @@ function tableUrlDataTableOptions(sortFields = [], defaultLength = 10) {
  * list), so the URL's sort is left as it is.
  */
 function bindTableUrlSync(listTable, sortFields = null, defaultLength = 10) {
-    if (typeof $ === 'undefined' || !parseTableUrl()) return;
+    if (typeof $ === 'undefined') return;
+
+    // The chosen page size is remembered for this list (opening it again from the menu).
+    $(listTable).on('length.dt', function (e, settings, length) {
+        const id = listTable.dataset?.lengthKey || listTable.id;
+        if (id && length > 0) rememberTablePageLength(id, length);
+    });
+
+    if (!tableUrlListQuery()) return;
 
     $(listTable).on('draw.dt', function () {
         if (!$.fn.DataTable.isDataTable(listTable)) return;
@@ -12888,13 +12971,21 @@ function bindTableUrlSync(listTable, sortFields = null, defaultLength = 10) {
         };
 
         if (Array.isArray(sortFields)) {
-            const [order] = dt.order() || [];
-            const field = order ? sortFields[order[0]] : null;
-            values.sort = field || null;
-            values.dir = field && order[1] === 'desc' ? 'desc' : null;
+            const order = (dt.order() || [])
+                .map(([index, dir]) => ({ field: sortFields[index], dir }))
+                .filter(({ field }) => field);
+            if (order.length === 1) {
+                // One column: ?sort=field&dir=desc, as before.
+                values.sort = order[0].field;
+                values.dir = order[0].dir === 'desc' ? 'desc' : null;
+            } else {
+                // Several (Shift-click): ?sort=status,-created_at.
+                values.sort = order.map(({ field, dir }) => (dir === 'desc' ? '-' : '') + field).join(',') || null;
+                values.dir = null;
+            }
         }
 
-        setTableUrlQuery(values);
+        setTableListQuery(values);
     });
 }
 
