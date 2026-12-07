@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Fixed
+- **The app starts on a server whose files are read-only.** The one-time edit of the home page (setup link, then favicon) wrote to `resources/views` on start-up and failed with "Permission denied" when the app runs as a user that can't write there (a Docker image run as www-data), so even `artisan migrate` stopped. The edit is now skipped with a warning in the log.
 - **Signing in by code goes on to the next page again**: a form whose server answers in the API envelope (`{"data": {"redirect_url": …}}`, e.g. user-management's sign-in API) is now followed to that address; the form only looked for `redirect_url` at the top level or under `response_schema.data`, so the page said "Signed in." and stayed.
 - **No "ReverbClient is not defined" error on every page**: the layout started the Reverb client although `reverb.js` has it switched off; it now starts it only when the client is there.
 - **A POST, PUT, PATCH or DELETE to an address that doesn't exist answers 404**, not 405 "Method not allowed": the catch-all for unknown addresses (2.7.0) answered GET only. The other methods get their own, outside the web group, so no "Page expired" (CSRF) comes first.
