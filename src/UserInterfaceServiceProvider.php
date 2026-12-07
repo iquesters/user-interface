@@ -66,7 +66,15 @@ class UserInterfaceServiceProvider extends BaseServiceProvider
 
         // Dates and times in each person's own zone and format, on every web page whatever its
         // layout (settings local_time_script / local_time_exclude; a page can opt out).
-        $this->app['router']->pushMiddlewareToGroup('web', \Iquesters\UserInterface\Http\Middleware\InjectLocalTimeScript::class);
+        // Through the HTTP kernel, not the router: the kernel copies its own groups over the
+        // router's whenever a group changes (foundation adds its middleware this way), which
+        // dropped a router-only addition depending on which module booted first.
+        $kernel = $this->app->make(\Illuminate\Contracts\Http\Kernel::class);
+        if (method_exists($kernel, 'appendMiddlewareToGroup')) {
+            $kernel->appendMiddlewareToGroup('web', \Iquesters\UserInterface\Http\Middleware\InjectLocalTimeScript::class);
+        } else {
+            $this->app['router']->pushMiddlewareToGroup('web', \Iquesters\UserInterface\Http\Middleware\InjectLocalTimeScript::class);
+        }
 
         $this->app->instance('app.layout', ConfProvider::from(Module::USER_INFE)->app_layout);
 

@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Fixed
+- **Signing in by code goes on to the next page again**: a form whose server answers in the API envelope (`{"data": {"redirect_url": …}}`, e.g. user-management's sign-in API) is now followed to that address; the form only looked for `redirect_url` at the top level or under `response_schema.data`, so the page said "Signed in." and stayed.
+- **No "ReverbClient is not defined" error on every page**: the layout started the Reverb client although `reverb.js` has it switched off; it now starts it only when the client is there.
+- **A POST, PUT, PATCH or DELETE to an address that doesn't exist answers 404**, not 405 "Method not allowed": the catch-all for unknown addresses (2.7.0) answered GET only. The other methods get their own, outside the web group, so no "Page expired" (CSRF) comes first.
+- **`local-time.js` is added to pages again in apps where it went missing**: the script was added to the `web` group through the router, and a module booting after this one (foundation, adding its own middleware through the HTTP kernel) copied the kernel's groups back over the router's, dropping it. Visitors then saw event times in UTC. It is now added through the kernel too, so the order the modules boot in no longer matters.
+- **Pages keep knowing which view drew them after `local-time.js` is added** (2.8.0 replaced it with the page's text), so an app's tests with `assertViewIs` / `assertViewHas` work again, and the error pages report their view.
+
+## [2.9.0] - 2026-12-02
+
+### Fixed
 - **A list's search, sort and page size stay in the address bar on any page**, not only on `/list/…`: a list placed on a module page (an event's attendees) keeps `?q`, `?sort`, `?page`, `?per_page` across a reload (only when the page has one list, so two lists don't overwrite each other).
 - **Sorting by several columns** (Shift-click) is kept in the URL: `?sort=status,-created_at` (one column stays `?sort=name&dir=desc`).
 - **The chosen page size is remembered** for each list on this browser, so opening the list again from the menu keeps it (the URL's `per_page` first, then the last choice, then the list's default).

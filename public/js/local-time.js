@@ -75,4 +75,6 @@
         });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+    // Times added later (e.g. a list's "Load more" cards): call window.iqLocalTimeRun().
+    window.iqLocalTimeRun = run;
 })();

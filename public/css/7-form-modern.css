@@ -109,8 +109,10 @@ form.needs-validation .invalid-feedback {
     color: #fff;
 }
 
-/* A form that is just a button (no fields, e.g. "Continue to payment"): no line or gap above it. */
-form.lab-form:not(:has(input:not([type="hidden"]), select, textarea)) .lab-form-actions {
+/* A form that is just a button (no fields, e.g. "Continue to payment"): no line or gap above it.
+   Not while the skeleton shows: a form with fields has no inputs yet then, and its button
+   placeholder lost its gap (it sat right under the field placeholders, then jumped). */
+form.lab-form:not(:has(input:not([type="hidden"]), select, textarea)):not(:has(.form-skeleton)) .lab-form-actions {
     position: static;
     margin-top: 0;
     padding: 0;

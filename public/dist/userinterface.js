@@ -5532,7 +5532,8 @@ async function handleDynamicFormSubmit(event, formMeta) {
         // next — honor it before falling back to inbox/detail-view handling,
         // which only applies to entity-backed forms rendered inside a modal.
         // The page showing the result itself (it prevented "lab-form:submitted") keeps it: no reload.
-        const redirectUrl = result?.redirect_url || result?.response_schema?.data?.redirect_url
+        // Module APIs answer in the ApiResponse envelope, which arrives here as result.data.
+        const redirectUrl = result?.redirect_url || result?.data?.redirect_url || result?.response_schema?.data?.redirect_url
             || (pageLetsFormContinue ? resolveSuccessRedirect(formMeta, form, detailContext) : null);
         if (redirectUrl) {
             isRedirecting = true;
@@ -8138,6 +8139,8 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+    // Times added later (e.g. a list's "Load more" cards): call window.iqLocalTimeRun().
+    window.iqLocalTimeRun = run;
 })();
 
 ;/* ---- js/modal.js ---- */

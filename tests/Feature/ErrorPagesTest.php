@@ -57,6 +57,15 @@ class ErrorPagesTest extends TestCase
         $this->assertSame('userinterface::errors.guest', $this->errorView($response));
     }
 
+    public function test_any_method_to_an_unknown_address_is_not_found(): void
+    {
+        // Not 405 "Method not allowed" (the GET-only fallback), nor 419 "Page expired" (a CSRF check first).
+        foreach (['post', 'put', 'patch', 'delete'] as $method) {
+            $this->{$method}('/no-such-page')->assertNotFound();
+            $this->{$method.'Json'}('/api/no-such-thing')->assertNotFound();
+        }
+    }
+
     public function test_a_form_error_and_signing_in_are_not_error_pages(): void
     {
         // A form with an error goes back to the form with its errors, not a 500 page.
