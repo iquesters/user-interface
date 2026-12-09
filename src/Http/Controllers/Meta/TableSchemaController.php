@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\UserInterface\Constants\EntityStatus;
 use Iquesters\UserInterface\Models\TableSchema;
+use Iquesters\Foundation\Support\Uid;
 
 class TableSchemaController extends Controller
 {
@@ -77,7 +78,7 @@ class TableSchemaController extends Controller
 
         // store
         $table = TableSchema::create([
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'name' => $request->input('name'),
             'slug' => $slug,
             'description' => $request->input('description'),

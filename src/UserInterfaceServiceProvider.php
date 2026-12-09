@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\View;
 use Iquesters\Foundation\Contracts\SchemaModels;
 use Iquesters\Foundation\Enums\Module;
 use Iquesters\Foundation\Support\ConfProvider;
+use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\System\Providers\BaseServiceProvider;
 use Iquesters\UserInterface\Install\InstallSteps;
 use Iquesters\UserInterface\Models\FormSchema;
@@ -54,6 +55,9 @@ class UserInterfaceServiceProvider extends BaseServiceProvider
     public function boot(): void
     {
         parent::boot();
+
+        // Form and table schema uids are UUIDv7 now: old links with their ULIDs still work.
+        Uid::acceptLegacyFor('Iquesters\\UserInterface\\Http\\Controllers');
 
         if (class_exists(Breadcrumbs::class)) {
             require __DIR__.'/../routes/breadcrumbs.php';
