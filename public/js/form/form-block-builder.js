@@ -399,6 +399,7 @@ function isSpacerField(field = {}) {
 /**
  * A section starts a group of fields: {"id": "when", "type": "section",
  * "label": "When and where", "description": "Date, time and venue"}.
+ * "highlight": true makes it stand out (a tinted panel with a heart), e.g. a donation.
  * It carries no value (like a spacer).
  */
 function isSectionField(field = {}) {
@@ -421,6 +422,8 @@ function renderFormSection(field, addTo) {
     section.dataset.layoutType = 'section';
     // Found by its schema id (e.g. a page fills the "summary" section): [data-section-id="summary"].
     section.dataset.sectionId = field.id;
+    // "highlight": true — a section to notice (e.g. an optional donation): a tinted panel.
+    if (field.highlight) section.classList.add('lab-form-section-highlight');
 
     const header = document.createElement(HTML_TAG.DIV);
     header.className = 'lab-form-section-header';

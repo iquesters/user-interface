@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added
+- **A form section can stand out**: `"highlight": true` on a `section` field draws it as a tinted panel in the theme's colour, with a heart before its title (e.g. an optional donation). `.lab-form-section-highlight` in `7-form-modern.css`.
+
 ### Fixed
 - **The app starts on a server whose files are read-only.** The one-time edit of the home page (setup link, then favicon) wrote to `resources/views` on start-up and failed with "Permission denied" when the app runs as a user that can't write there (a Docker image run as www-data), so even `artisan migrate` stopped. The edit is now skipped with a warning in the log.
 - **Signing in by code goes on to the next page again**: a form whose server answers in the API envelope (`{"data": {"redirect_url": …}}`, e.g. user-management's sign-in API) is now followed to that address; the form only looked for `redirect_url` at the top level or under `response_schema.data`, so the page said "Signed in." and stayed.

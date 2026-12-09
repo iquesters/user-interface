@@ -35,6 +35,26 @@
     /* A description with line breaks shows them (e.g. a pass, what it includes, a note). */
     white-space: pre-line;
 }
+/* A section to notice ("highlight": true, e.g. an optional donation): tinted, with a heart. */
+.lab-form-section-highlight > .lab-form-section-header,
+.lab-form-section-highlight > .lab-form-section-body {
+    background: rgba(var(--bs-primary-rgb), 0.07);
+    border: 1.5px solid rgba(var(--bs-primary-rgb), 0.35);
+}
+.lab-form-section-highlight > .lab-form-section-header {
+    border-bottom: 0;
+}
+.lab-form-section-highlight > .lab-form-section-body {
+    border-top: 0;
+}
+.lab-form-section-highlight .lab-form-section-title {
+    font-size: 1.05rem;
+    color: var(--bs-primary);
+}
+.lab-form-section-highlight .lab-form-section-title::before {
+    content: "\2665";
+    margin-right: 0.4rem;
+}
 /* Inputs stand out on the panel. */
 .lab-form-section form.needs-validation .form-control,
 .lab-form-section .form-control,
