@@ -10,7 +10,21 @@ class SetupLinkInjector
 {
     use Loggable;
 
+    /**
+     * A convenience for a new install: it must never stop the app from starting. On a
+     * server the app's files are often read-only (a Docker image run as www-data); then
+     * the home page is simply left as it is.
+     */
     public static function inject(): void
+    {
+        try {
+            static::injectOnce();
+        } catch (\Throwable $e) {
+            static::logWarning('[UserInterface] Home page not changed (setup link / favicon): '.$e->getMessage());
+        }
+    }
+
+    protected static function injectOnce(): void
     {
         static::injectFavicon();
 

@@ -5,6 +5,7 @@ namespace Iquesters\UserInterface\Tests\Feature;
 use Illuminate\Support\Facades\Route;
 use Iquesters\Foundation\Enums\Module;
 use Iquesters\Foundation\Support\ConfProvider;
+use Iquesters\UserInterface\Support\ErrorPages;
 use Iquesters\UserInterface\Tests\TestCase;
 
 /** local-time.js is added to every web page whatever its layout, once, with ways to opt out. */
@@ -22,6 +23,7 @@ class LocalTimeScriptTest extends TestCase
             Route::get('/__json', fn () => response()->json(['html' => '</body>']));
             Route::get('/__csv', fn () => response('a,b</body>', 200, ['Content-Type' => 'text/csv']));
             Route::get('/embed/__widget', fn () => sprintf(self::PAGE, ''));
+            Route::get('/__a-view', fn () => view('userinterface::errors.guest', ErrorPages::data(404) + ['theme' => ErrorPages::theme()]));
         });
     }
 
@@ -33,6 +35,22 @@ class LocalTimeScriptTest extends TestCase
 
         // Already there: not twice.
         $this->assertSame(1, substr_count($this->get('/__has-it')->getContent(), 'local-time.js'));
+    }
+
+    public function test_still_added_when_another_module_changes_the_web_group_later(): void
+    {
+        // A module booting after this one adds to the group through the kernel (foundation
+        // does): the kernel copies its groups over the router's, which used to drop the script.
+        $kernel = $this->app->make(\Illuminate\Contracts\Http\Kernel::class);
+        $kernel->appendMiddlewareToGroup('web', \Illuminate\Routing\Middleware\SubstituteBindings::class);
+
+        $this->assertSame(1, substr_count($this->get('/__own-layout')->assertOk()->getContent(), 'local-time.js'));
+    }
+
+    public function test_a_page_from_a_view_still_knows_its_view_after_the_script_is_added(): void
+    {
+        // An app's own tests check which view a page used: adding the script keeps that.
+        $this->get('/__a-view')->assertOk()->assertSee('local-time.js', false)->assertViewIs('userinterface::errors.guest');
     }
 
     public function test_not_html_is_left_alone(): void

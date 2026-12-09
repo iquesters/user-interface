@@ -5,6 +5,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Changed
+- The help page's "How do I delete my account?" answer: a 30-day countdown, stopped by signing in and choosing Keep my account (user-management's account deletion).
+- **Form and table schema uids are UUIDv7.** New rows get a UUIDv7 (`Uid::make()`, needs foundation with `Support\Uid`). The migration `2026_12_09_000001_…_uids_to_uuid7` converts the rows there are: each old ULID becomes its UUIDv7 by a fixed rule (the same 128 bits with the version and variant set, so the time order is kept) and is kept in a new `legacy_uid` column; `uid` becomes 36 characters wide. Nothing is deleted and it can run again. Old links and API calls with ULIDs keep working: the routes take both (`Uid::PATTERN`) and foundation's `ConvertLegacyUids` sends a page to its new address (301) or converts the call in place. The places that saved one are converted with them: `navigation_items.table_schema_uid`, a module menu's `default-table-schema-uid`, an entity's generated `form_schema_uid` / `table_schema_uid`.
+
+### Added
+- **A form section can stand out**: `"highlight": true` on a `section` field draws it as a tinted panel in the theme's colour, with a heart before its title (e.g. an optional donation). `.lab-form-section-highlight` in `7-form-modern.css`.
+
+### Fixed
+- **The app starts on a server whose files are read-only.** The one-time edit of the home page (setup link, then favicon) wrote to `resources/views` on start-up and failed with "Permission denied" when the app runs as a user that can't write there (a Docker image run as www-data), so even `artisan migrate` stopped. The edit is now skipped with a warning in the log.
+- **Signing in by code goes on to the next page again**: a form whose server answers in the API envelope (`{"data": {"redirect_url": …}}`, e.g. user-management's sign-in API) is now followed to that address; the form only looked for `redirect_url` at the top level or under `response_schema.data`, so the page said "Signed in." and stayed.
+- **No "ReverbClient is not defined" error on every page**: the layout started the Reverb client although `reverb.js` has it switched off; it now starts it only when the client is there.
+- **A POST, PUT, PATCH or DELETE to an address that doesn't exist answers 404**, not 405 "Method not allowed": the catch-all for unknown addresses (2.7.0) answered GET only. The other methods get their own, outside the web group, so no "Page expired" (CSRF) comes first.
+- **`local-time.js` is added to pages again in apps where it went missing**: the script was added to the `web` group through the router, and a module booting after this one (foundation, adding its own middleware through the HTTP kernel) copied the kernel's groups back over the router's, dropping it. Visitors then saw event times in UTC. It is now added through the kernel too, so the order the modules boot in no longer matters.
+- **Pages keep knowing which view drew them after `local-time.js` is added** (2.8.0 replaced it with the page's text), so an app's tests with `assertViewIs` / `assertViewHas` work again, and the error pages report their view.
+- **The bulk-action buttons on lists are hidden** (Archive, Delete, Duplicate, Export, Edit, Status, Assign, More): they did nothing yet. The *Select any row for bulk actions* hint goes too; Refresh and the row checkboxes stay. New setting `bulk_actions` (default off) brings them back once they work.
+- **The record side panel's close (×) button is visible on every theme.** Some themes (Flatly) draw it white, so it vanished on the white panel header; it now takes the page's text colour (dark on light themes, light on dark ones). Modal and offcanvas headers too. Alerts and toasts keep the theme's own ×.
+
+## [2.9.0] - 2026-12-02
+
 ### Fixed
 - **A list's search, sort and page size stay in the address bar on any page**, not only on `/list/…`: a list placed on a module page (an event's attendees) keeps `?q`, `?sort`, `?page`, `?per_page` across a reload (only when the page has one list, so two lists don't overwrite each other).
 - **Sorting by several columns** (Shift-click) is kept in the URL: `?sort=status,-created_at` (one column stays `?sort=name&dir=desc`).

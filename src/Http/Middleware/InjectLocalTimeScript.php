@@ -37,7 +37,11 @@ class InjectLocalTimeScript
                 $content = (string) $response->getContent();
                 $at = strripos($content, '</body>');
                 $tag = '<script src="'.e(UserInterfaceServiceProvider::getJsUrl('js/local-time.js')).'" defer></script>';
+                // setContent() replaces the response's original (the view) with the string;
+                // kept, so the view is still known (an app's assertViewIs / assertViewHas).
+                $original = $response->original;
                 $response->setContent(substr($content, 0, $at).$tag."\n".substr($content, $at));
+                $response->original = $original;
             }
         } catch (Throwable $e) {
             report($e); // never in the way of the page

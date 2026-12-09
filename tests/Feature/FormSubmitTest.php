@@ -3,9 +3,9 @@
 namespace Iquesters\UserInterface\Tests\Feature;
 
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Iquesters\UserInterface\Models\FormSchema;
 use Iquesters\UserInterface\Tests\TestCase;
+use Iquesters\Foundation\Support\Uid;
 
 class FormSubmitTest extends TestCase
 {
@@ -15,7 +15,7 @@ class FormSubmitTest extends TestCase
     {
         parent::setUp();
 
-        $this->formUid = (string) Str::ulid();
+        $this->formUid = Uid::make();
 
         FormSchema::create([
             'uid' => $this->formUid,

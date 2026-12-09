@@ -2917,6 +2917,7 @@ function isSpacerField(field = {}) {
 /**
  * A section starts a group of fields: {"id": "when", "type": "section",
  * "label": "When and where", "description": "Date, time and venue"}.
+ * "highlight": true makes it stand out (a tinted panel with a heart), e.g. a donation.
  * It carries no value (like a spacer).
  */
 function isSectionField(field = {}) {
@@ -2939,6 +2940,8 @@ function renderFormSection(field, addTo) {
     section.dataset.layoutType = 'section';
     // Found by its schema id (e.g. a page fills the "summary" section): [data-section-id="summary"].
     section.dataset.sectionId = field.id;
+    // "highlight": true — a section to notice (e.g. an optional donation): a tinted panel.
+    if (field.highlight) section.classList.add('lab-form-section-highlight');
 
     const header = document.createElement(HTML_TAG.DIV);
     header.className = 'lab-form-section-header';
@@ -5532,7 +5535,8 @@ async function handleDynamicFormSubmit(event, formMeta) {
         // next — honor it before falling back to inbox/detail-view handling,
         // which only applies to entity-backed forms rendered inside a modal.
         // The page showing the result itself (it prevented "lab-form:submitted") keeps it: no reload.
-        const redirectUrl = result?.redirect_url || result?.response_schema?.data?.redirect_url
+        // Module APIs answer in the ApiResponse envelope, which arrives here as result.data.
+        const redirectUrl = result?.redirect_url || result?.data?.redirect_url || result?.response_schema?.data?.redirect_url
             || (pageLetsFormContinue ? resolveSuccessRedirect(formMeta, form, detailContext) : null);
         if (redirectUrl) {
             isRedirecting = true;
@@ -8138,6 +8142,8 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+    // Times added later (e.g. a list's "Load more" cards): call window.iqLocalTimeRun().
+    window.iqLocalTimeRun = run;
 })();
 
 ;/* ---- js/modal.js ---- */
