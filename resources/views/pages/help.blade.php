@@ -13,7 +13,7 @@
         'How do I change my profile picture?' => 'Go to My Profile and click the camera button on your picture. You can upload an image or take a photo, then crop it.',
         'I forgot my password. What should I do?' => 'On the sign-in page choose "Forgot your password?" and follow the link we email you.',
         'How do I change my password?' => 'Go to Settings, open Update Password, and enter your current password and the new one.',
-        'How do I delete my account?' => 'Go to Settings and open Delete Account. This permanently removes your account and cannot be undone.',
+        'How do I delete my account?' => 'Go to Settings and open Delete account. You are signed out everywhere, and your account is deleted for good after 30 days. Changed your mind? Sign in before then and choose Keep my account.',
     ];
 @endphp
 
