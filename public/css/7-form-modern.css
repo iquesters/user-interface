@@ -231,3 +231,116 @@ form.lab-form:not(:has(input:not([type="hidden"]), select, textarea)):not(:has(.
 .ui-radio-buttons .ui-radio-button-clear:hover {
     color: var(--bs-emphasis-color) !important;
 }
+
+/* ---- A form in steps (schema "layout": "steps", public/js/form/form-steps.js) ---- */
+.lab-form-steps {
+    margin-bottom: .25rem;
+}
+.lab-form-steps-list {
+    display: flex;
+    gap: .25rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    counter-reset: none;
+}
+.lab-form-steps-item {
+    flex: 1 1 0;
+    min-width: 0;
+    position: relative;
+}
+/* The line joining one step to the next. */
+.lab-form-steps-item:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 1rem;
+    left: calc(50% + 1.1rem);
+    right: calc(-50% + 1.1rem);
+    height: 2px;
+    background: var(--bs-border-color);
+}
+.lab-form-steps-item.is-done:not(:last-child)::after {
+    background: var(--bs-primary);
+}
+.lab-form-steps-button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .35rem;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--bs-secondary-color);
+    font-size: .8rem;
+    line-height: 1.2;
+    text-align: center;
+}
+.lab-form-steps-button:disabled {
+    cursor: default;
+    opacity: .6;
+}
+.lab-form-steps-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    border: 2px solid var(--bs-border-color);
+    background: var(--bs-body-bg);
+    font-weight: 600;
+    position: relative;
+    z-index: 1;
+}
+.lab-form-steps-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.lab-form-steps-item.is-done .lab-form-steps-number {
+    border-color: var(--bs-primary);
+    color: var(--bs-primary);
+}
+.lab-form-steps-item.is-current .lab-form-steps-number {
+    border-color: var(--bs-primary);
+    background: var(--bs-primary);
+    color: #fff;
+}
+.lab-form-steps-item.is-current .lab-form-steps-button {
+    color: var(--bs-body-color);
+    font-weight: 600;
+}
+.lab-form-steps-compact {
+    display: none;
+}
+/* Phones: the numbers only, and "Step 2 of 4 · Tickets" above them. */
+@media (max-width: 575.98px) {
+    .lab-form-steps-compact {
+        display: block;
+        margin-bottom: .5rem;
+    }
+    .lab-form-steps-label {
+        display: none;
+    }
+    .lab-form-steps-number {
+        width: 1.75rem;
+        height: 1.75rem;
+        font-size: .8rem;
+    }
+    .lab-form-steps-item:not(:last-child)::after {
+        top: .875rem;
+    }
+}
+/* Review: one block per step before it, with Edit. */
+.lab-form-steps-review {
+    display: grid;
+    gap: .75rem;
+    margin-bottom: .5rem;
+}
+.lab-form-steps-review-step {
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    padding: .75rem 1rem;
+}

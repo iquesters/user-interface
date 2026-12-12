@@ -977,8 +977,20 @@ function createOptionInput(field, opt, type) {
     if ((single || type === INPUT_TYPE.RADIO) && field.required) {
         input.required = true;
     }
+    // An option that can't be chosen yet (e.g. a feature not built): {"disabled": true}.
+    if (opt.disabled === true) {
+        input.disabled = true;
+        div.classList.add('opacity-75');
+    }
     const label = createLabel(opt.label || opt.text, input.id, [STYLE_CLASS.FORM_CHECK_LABEL], single && Boolean(field.required));
     div.append(input, label);
+    // A line under the option: {"hint": "Days, sessions, rooms"}.
+    if (opt.hint) {
+        const hint = document.createElement('div');
+        hint.className = 'form-text mt-0';
+        hint.textContent = String(opt.hint);
+        div.appendChild(hint);
+    }
 
     // "links": [{"label": "Terms", "url": "/terms-conditions"}, …] after a single
     // checkbox's label (e.g. the pages someone agrees to); they open in a new tab.

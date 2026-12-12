@@ -80,6 +80,29 @@ Set on the schema to size fields by type: one column on phones; from `md` up, sh
 
 For forms that are not entity records, `modes.view.editUrl` shows the Edit icon and links it there (My Profile uses `/settings`).
 
+### Layout: `"layout": "steps"` (a form in steps)
+
+Set on the schema to show one step at a time, with a numbered row of steps at the top (on phones: "Step 2 of 4 · Tickets"), and Back / Next beside Save (`public/js/form/form-steps.js`).
+
+```json
+{"layout": "steps", "submitButtonLabel": "Save", "fields": [
+  {"id": "basics", "type": "section", "label": "Event", "step": "basics", "stepLabel": "Basics"},
+  {"id": "title", "label": "Title", "type": "text", "required": true},
+  {"id": "when", "type": "section", "label": "When and where", "step": "basics"},
+  {"id": "features_section", "type": "section", "label": "Choose features", "step": "features", "stepLabel": "Features"},
+  {"id": "publish", "type": "section", "label": "Review and publish", "review": true},
+  {"id": "status", "label": "Status", "type": "select", "options": []}
+]}
+```
+
+- **Steps are sections.** Each `"type": "section"` is a step; sections with the same `"step"` key share one (its name: `"stepLabel"`, else the first section's `label`). Put every field inside a section.
+- **Next checks only the step shown** (required, min/max, patterns). Save is on the last step; if anything is still wrong there (or the server answers with errors), the form opens the step that holds it.
+- **A step whose sections are all hidden** (a section's `showWhen`) is skipped.
+- **Review**: a section with `"review": true` shows, above its own fields, what the steps before it hold, each with an **Edit** link back to that step.
+- **Creating**: steps open one after another, and what was typed is kept on this browser until it is saved ("Continued where you left off", with **Start over**), each signed-in person's apart; files and repeater rows are not kept. **Editing** a record: every step is open, click any. **View** mode is not in steps.
+- The step shown is in the address (`?step=tickets`), so a reload stays there.
+- Checkbox and radio options may take `"hint"` (a line under the option) and `"disabled": true` (shown, can't be chosen; e.g. a feature not built yet).
+
 ## Tables: split view and Create button
 
 - In table view, clicking a row opens split view with that record's details; the details' close button goes back to table view.
