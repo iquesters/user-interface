@@ -1,6 +1,6 @@
 {
     "file": "dist/userinterface.js",
-    "hash": "8f8b15891726",
+    "hash": "3981f9d7a4a7",
     "sources": [
         "js/00-ui-shared-constants.js",
         "js/api-client.js",
@@ -18,6 +18,7 @@
         "js/form/data-providers.js",
         "js/form/form-block-builder.js",
         "js/form/form-constant.js",
+        "js/form/form-steps.js",
         "js/form/form.js",
         "js/form/image-crop-field.js",
         "js/form/repeater-field.js",

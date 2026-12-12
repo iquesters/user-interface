@@ -1066,6 +1066,10 @@ async function setupForm(formElement) {
 
     applyFieldVisibility(formElement, formMeta);
     bindDynamicFormSubmit(formElement, formMeta);
+    // "layout": "steps": one section (or group of sections) at a time (form-steps.js).
+    if (typeof setupFormSteps === 'function') {
+        setupFormSteps(formElement, formMeta);
+    }
     appendFormSchemaLabel(formElement, formMeta);
     return formMeta;
 }
@@ -1567,6 +1571,8 @@ async function handleDynamicFormSubmit(event, formMeta) {
         event.preventDefault();
         event.stopPropagation();
         form.classList.add(STYLE_CLASS.WAS_VALIDATED);
+        // A form in steps: open the step with the missing field.
+        form.__steps?.openInvalid();
         return;
     }
 

@@ -218,6 +218,7 @@
       data-form-data='{{ $formData }}'
       data-entity-uid="{{ $entity_uid }}"
       data-form-mode="{{ $form_mode }}"
+      @auth data-viewer="{{ auth()->id() }}" @endauth
       @if($recaptchaAction) data-recaptcha-action="{{ $recaptchaAction }}" @endif>
     @csrf
 
