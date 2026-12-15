@@ -17,6 +17,11 @@
  * The record comes from the table's data_url ("{data_url}/{uid}") when it has one,
  * else the list row. After a form in a section saves, the record reloads in place
  * and the table refreshes.
+ *
+ * A section that changes the record itself (e.g. an html part with its own buttons)
+ * dispatches a bubbling "ui:record-changed" event: the record is fetched again and
+ * the form sections not being edited are drawn again from it (the section itself
+ * stays as it is), and the table refreshes.
  */
 
 /** Table schema's data_url record address: "{data_url}/{uid}" (query string kept last). */
@@ -82,6 +87,11 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
     const visible = sections.filter((section) => recordSectionVisible(section, record));
     contentContainer.innerHTML = '';
 
+    const formParts = [];
+    const reloadAll = () => {
+        renderRecordSections(contentContainer, schema, record, options);
+        refreshSectionTable(contentContainer);
+    };
     for (const section of visible) {
         const wrapper = document.createElement('section');
         wrapper.className = 'ui-record-section mb-3 pb-3 border-bottom';
@@ -103,10 +113,8 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
             } else if (section.component) {
                 await renderSectionComponent(body, section, record);
             } else if (section.form) {
-                await renderSectionForm(body, section, record, () => {
-                    renderRecordSections(contentContainer, schema, record, options);
-                    refreshSectionTable(contentContainer);
-                });
+                formParts.push({ body, section });
+                await renderSectionForm(body, section, record, reloadAll);
             }
         } catch (error) {
             console.error('Record section failed.', section, error);
@@ -115,11 +123,37 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
     }
 
     contentContainer.lastElementChild?.classList.remove('border-bottom', 'pb-3', 'mb-3');
+    watchRecordChanges(contentContainer, async () => {
+        const fresh = await loadSectionRecord(schema, record);
+        for (const { body, section } of formParts) {
+            const form = body.querySelector(TABLE_SELECTOR_DETAIL_FORM);
+            // A form being edited keeps what was typed.
+            if (!document.body.contains(body) || form?.dataset.formMode === 'edit') {
+                continue;
+            }
+            await renderSectionForm(body, section, fresh, reloadAll);
+        }
+        refreshSectionTable(contentContainer);
+    });
     if (typeof initializeDetailViewScripts === 'function') {
         initializeDetailViewScripts(contentContainer);
     }
 
     return true;
+}
+
+/** "ui:record-changed" from inside the panel: redraw its forms (a short pause, so clicks in a row fetch once). */
+function watchRecordChanges(contentContainer, redraw) {
+    contentContainer.__recordRedraw = redraw;
+    if (contentContainer.__recordWatched) {
+        return;
+    }
+    contentContainer.__recordWatched = true;
+    let timer = null;
+    contentContainer.addEventListener('ui:record-changed', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => contentContainer.__recordRedraw?.(), 700);
+    });
 }
 
 async function renderSectionHtml(body, section, record) {

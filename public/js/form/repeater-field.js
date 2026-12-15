@@ -6,7 +6,9 @@
  *               {"id": "phone", "type": "text", "label": "Phone", "meta": true}]}
  *
  * Every row has the group's "fields" (a meta field goes under the row's
- * "meta"). The value is the whole list, sent and received as
+ * "meta"). In card rows ("rowLabel") a field takes a third of the row on wide
+ * screens; "size": 12 (or 6) gives it the whole row (or half), and its
+ * "helperText" shows under it. The value is the whole list, sent and received as
  *   [{"uid": "…", "body": "…", "meta": {"phone": "…"}}, ...]
  * so a row removed here is removed on the server too. Rows that came from
  * the server keep their uid (or id). Used by business entity lists of rows
@@ -253,7 +255,11 @@ function renderRepeaterRow(field, row) {
             return;
         }
 
-        col.classList.add(...(asCard ? ['col-12', 'col-sm-6', 'col-lg-4'] : ['col-12', 'col-md']));
+        // Card rows: a third on wide screens, or the sub-field's own "size" (6: half, 12: the whole row).
+        const size = Number.isInteger(sub.size) && sub.size >= 1 && sub.size <= 12 ? sub.size : null;
+        col.classList.add(...(asCard
+            ? (size ? (size === 12 ? ['col-12'] : ['col-12', `col-sm-${size}`]) : ['col-12', 'col-sm-6', 'col-lg-4'])
+            : ['col-12', 'col-md']));
         label.classList.add('form-label', 'small', 'mb-1');
         if (sub.required || sub.requiredWhen?.field) {
             const star = document.createElement('span');
@@ -264,6 +270,12 @@ function renderRepeaterRow(field, row) {
             label.appendChild(star);
         }
         col.append(label, control);
+        if (asCard && sub.helperText) {
+            const help = document.createElement('div');
+            help.classList.add('form-text', 'mt-1');
+            help.textContent = sub.helperText;
+            col.appendChild(help);
+        }
         grid.appendChild(col);
     });
 

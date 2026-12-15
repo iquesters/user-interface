@@ -27,6 +27,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The links first, while the schemas still hold both values (foundation's helpers).
+        UidUpgrade::restoreReferences('navigation_items', 'table_schema_uid', ['table_schemas']);
+        UidUpgrade::restoreJsonKeys('module_metas', 'meta_value', ['default-table-schema-uid'], ['table_schemas']);
+        UidUpgrade::restoreReferences('entity_metas', 'meta_value', self::TABLES, ['meta_key' => ['form_schema_uid', 'table_schema_uid']]);
         UidUpgrade::restore(self::TABLES);
     }
 };

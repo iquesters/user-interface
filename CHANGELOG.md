@@ -5,16 +5,35 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed
+- **A record's form fills in only itself.** On a page with another form of the same id (e.g. an *Add a venue* form above the list of venues), opening a record took that other form over: the record showed an empty form in create mode and the add form was gone. `setupForm()` keeps its element on the form's settings (`formMeta.formElement`, not saved with them) and the form block uses it, not `document.getElementById()`.
+
+### Added
+- **`ui:record-changed`**: a section of a table's record that changes the record itself (e.g. an html part with its own buttons, such as a venue's seat plan) dispatches this bubbling event; the record is fetched again, its form sections not being edited are drawn again from it, and the list refreshes. Several in a row fetch once.
+
+### Fixed (review of #69 and #70, issues #71 and #72)
+- **Lists: ticking rows shows the count and Clear again** with bulk actions off (the default). `bulk-actions.js` no longer needs the "Select any row" hint, which is only there with bulk actions on.
+- **Rolling back the uid move puts the schema links back too**: menu items' tables, module menus' default table and entities' generated schemas (foundation's `UidUpgrade::restoreReferences()` / `restoreJsonKeys()`).
+- **Forms in steps follow a step that appears or disappears** (a section's `showWhen`) on every change and keystroke: Next, Save and the steps are right at once, and a step shown that was hidden moves to the next one.
+- **The Review step never shows a password** (by its schema type, also while shown as text).
+- **Drafts**: a pending write can't bring a draft back after saving; a draft is the page's own (its address) as well as the person's; nothing is kept for someone signed out (a form built in a window knows who is signed in from the page's new `<meta name="iq-viewer">`); what the page filled in itself is never replaced by a draft; passwords are never kept.
+- Button-style radios (`"display": "buttons"`) honour an option's `disabled` and `hint`, like the others.
+
 ### Changed
 - The help page's "How do I delete my account?" answer: a 30-day countdown, stopped by signing in and choosing Keep my account (user-management's account deletion).
 - **Form and table schema uids are UUIDv7.** New rows get a UUIDv7 (`Uid::make()`, needs foundation with `Support\Uid`). The migration `2026_12_09_000001_…_uids_to_uuid7` converts the rows there are: each old ULID becomes its UUIDv7 by a fixed rule (the same 128 bits with the version and variant set, so the time order is kept) and is kept in a new `legacy_uid` column; `uid` becomes 36 characters wide. Nothing is deleted and it can run again. Old links and API calls with ULIDs keep working: the routes take both (`Uid::PATTERN`) and foundation's `ConvertLegacyUids` sends a page to its new address (301) or converts the call in place. The places that saved one are converted with them: `navigation_items.table_schema_uid`, a module menu's `default-table-schema-uid`, an entity's generated `form_schema_uid` / `table_schema_uid`.
 
 ### Added
 - **Forms in steps**: `"layout": "steps"` on a form schema shows one step at a time (each section is a step; sections with the same `"step"` share one), a numbered row of steps (on phones "Step 2 of 4 · Tickets"), Back / Next beside Save. Next checks only the step shown; an error on Save or from the server opens its step; hidden steps are skipped; a `"review": true` section summarises the steps before it with Edit links; the step is kept in the address (`?step=`); while creating, what was typed is kept on this browser until saved (Start over), each signed-in person's apart; the review lists a repeater's rows (e.g. each ticket with its price). Editing opens every step; view mode is not in steps. See docs/form-schema-data-and-pages.md.
+- **Steps down the side**: `"stepsNav": "side"` (with `"layout": "steps"`) shows the steps down the left of the form instead of the row at the top: a line joining one node per step, a tick on the steps done, which stays in view while the form scrolls; where the form is narrower than 600 px (a phone, a small panel) the row comes back. A section with `"optional": true` says *Optional* under its step's name (a dashed ring until reached). Editing a record with the steps down the side, Save is on every step, so one part can be changed and saved.
+- **Click any step to go to it**, in both layouts: one further on opens when nothing is missing in the steps on the way, otherwise the first of them opens and shows what is missing; a step holding something missing (Next, Save, or the server's answer) is marked in red, *Something is missing*, until it is filled in.
 - Checkbox and radio options take `"hint"` (a line under the option) and `"disabled": true`.
 - **A form section can stand out**: `"highlight": true` on a `section` field draws it as a tinted panel in the theme's colour, with a heart before its title (e.g. an optional donation). `.lab-form-section-highlight` in `7-form-modern.css`.
 
 ### Fixed
+- **A repeatable group's card rows honour a field's `"size"`** (12: the whole row, 6: half; otherwise a third on wide screens, as before) and **show its `"helperText"`** under it; before, only yes/no questions showed a hint and every field took a third, so a long choice was cut ("Lakeside Comm…").
+- **A form in steps opened in a window is in steps too** (e.g. *New event* from a list's Create button): the window's form showed every step at once. Back and Next sit beside the window's own Save, which shows on the last step.
+- **`showWhen` on a group of checkboxes** matches when any box ticked is one of `equals` (it compared only the first box ticked), e.g. a section shown while the *Venue and seating* feature is ticked among others.
 - **The app starts on a server whose files are read-only.** The one-time edit of the home page (setup link, then favicon) wrote to `resources/views` on start-up and failed with "Permission denied" when the app runs as a user that can't write there (a Docker image run as www-data), so even `artisan migrate` stopped. The edit is now skipped with a warning in the log.
 - **Signing in by code goes on to the next page again**: a form whose server answers in the API envelope (`{"data": {"redirect_url": …}}`, e.g. user-management's sign-in API) is now followed to that address; the form only looked for `redirect_url` at the top level or under `response_schema.data`, so the page said "Signed in." and stayed.
 - **No "ReverbClient is not defined" error on every page**: the layout started the Reverb client although `reverb.js` has it switched off; it now starts it only when the client is there.

@@ -11,17 +11,33 @@
  *     {"id": "when",   "type": "section", "label": "When and where", "step": "basics"},
  *     {"id": "review", "type": "section", "label": "Review and publish", "review": true}, …]}
  *
- * - Next checks only the fields of the step shown; Save is on the last step.
+ * The steps show as a numbered row above the form. With "stepsNav": "side"
+ * they run down the left instead: a line joining one node per step, which
+ * stays in view while the form scrolls (where the form is narrow, e.g. on a
+ * phone, they go back to the row above it). A section with "optional": true
+ * says "Optional" under its step's name, so people see what they can leave.
+ *
+ *   {"layout": "steps", "stepsNav": "side", "fields": [
+ *     {"id": "seating", "type": "section", "label": "Seating", "optional": true}, …]}
+ *
+ * - Next checks only the fields of the step shown; Save is on the last step
+ *   (with "stepsNav": "side", editing a record: on every step).
  *   An error anywhere (browser checks on Save, or the server's answer) opens
- *   the step that holds it.
+ *   the step that holds it, and marks its step in red.
  * - A step whose sections are all hidden (a section's showWhen) is skipped.
+ * - Click a step to go to it. A step further on opens when nothing is
+ *   missing in the steps before it (else the first of them opens, showing
+ *   what is missing), so optional steps can be passed by.
  * - Creating: steps open one after another. Editing a record: every step is
  *   open (click any), as nothing is missing.
  * - The step shown is kept in the address (?step=tickets), so a reload stays there.
  * - Creating: what was typed is kept on this browser until it is saved
  *   ("Continue where you left off"), so leaving the page loses nothing.
- *   Files and repeater rows are not kept. Each person's is their own (data-viewer),
- *   so someone else signing in on the same computer doesn't see it.
+ *   Files, passwords and repeater rows are not kept. Each person's is their own
+ *   (data-viewer) and the page's own (its address), so someone else signing in on
+ *   the same computer doesn't see it; signed out, nothing is kept. What the page
+ *   filled in itself (formData) is never replaced by a draft.
+ * - The Review step never shows a password.
  * - View mode is not in steps: a record reads as one page.
  */
 
@@ -50,6 +66,8 @@ function setupFormSteps(formElement, formMeta) {
         formMeta,
         steps,
         editing,
+        // "stepsNav": "side": the steps down the left (where the form is wide enough).
+        side: formMeta.stepsNav === 'side',
         current: 0,
         reached: editing ? steps.length - 1 : 0,
     };
@@ -57,15 +75,41 @@ function setupFormSteps(formElement, formMeta) {
     state.nav = renderFormStepsNav(state);
     state.buttons = renderFormStepsButtons(state);
     formElement.classList.add('lab-form-in-steps');
+    if (state.side) {
+        bindFormStepsSideLayout(state);
+    }
 
-    if (!editing) {
+    // A choice that shows or hides a step (a section's showWhen): the steps follow at once;
+    // a step marked as missing something loses its mark once it's filled in.
+    // After form.js has shown or hidden fields (its listeners run first): the nav and the
+    // buttons again, and the step shown, if it was hidden, moves to the next one shown.
+    const refresh = () => requestAnimationFrame(() => {
+        state.steps.forEach((step) => {
+            if (step.navItem.classList.contains('has-error') && formStepControls(step).every((el) => el.checkValidity())) {
+                step.navItem.classList.remove('has-error');
+            }
+        });
+        if (isFormStepHidden(state.steps[state.current])) {
+            showFormStep(state, state.current, { scroll: false });
+        } else {
+            updateFormStepsNav(state);
+        }
+    });
+    formElement.addEventListener('change', refresh);
+    formElement.addEventListener('input', refresh);
+
+    // The signed-in person: on the form (the Blade component), else the page (a form built in a window).
+    formElement.dataset.viewer = formElement.dataset.viewer || document.querySelector('meta[name="iq-viewer"]')?.content || '';
+    if (!editing && formElement.dataset.viewer) {
         restoreFormStepsDraft(state);
         bindFormStepsDraft(state);
     }
 
-    // Enter in a field: the next step, not Save, until the last step.
+    // Enter in a field: the next step, not Save, until the last step (Save itself
+    // saves where it shows on every step: editing, steps down the side).
     formElement.addEventListener('submit', (event) => {
-        if (state.current < lastVisibleStep(state)) {
+        const saving = state.side && state.editing && (state.savePressed || state.buttons.submits.includes(event.submitter));
+        if (!saving && state.current < lastVisibleStep(state)) {
             event.preventDefault();
             event.stopImmediatePropagation();
             goToNextStep(state);
@@ -88,7 +132,7 @@ function setupFormSteps(formElement, formMeta) {
     showFormStep(state, fromUrl !== null && fromUrl <= state.reached ? fromUrl : (editing ? 0 : state.reached), { scroll: false });
 
     formElement.__steps = {
-        show: (index) => showFormStep(state, index),
+        show: (index) => goToFormStep(state, index),
         next: () => goToNextStep(state),
         back: () => goToPreviousStep(state),
         openInvalid: () => openStepOfFirstInvalid(state),
@@ -113,13 +157,14 @@ function buildFormSteps(formElement, formMeta) {
         const key = String(meta.step || meta.id || section.dataset.sectionId || `step-${steps.length + 1}`);
         let step = byKey.get(key);
         if (!step) {
-            step = { key, label: meta.stepLabel || meta.label || `Step ${steps.length + 1}`, sections: [], sectionIds: [], review: false };
+            step = { key, label: meta.stepLabel || meta.label || `Step ${steps.length + 1}`, sections: [], sectionIds: [], review: false, optional: false };
             byKey.set(key, step);
             steps.push(step);
         }
         step.sections.push(section);
         step.sectionIds.push(String(section.dataset.sectionId));
         step.review = step.review || meta.review === true;
+        step.optional = step.optional || meta.optional === true;
     });
 
     return steps;
@@ -139,7 +184,10 @@ function lastVisibleStep(state) {
     return visible.length ? visible[visible.length - 1] : state.steps.length - 1;
 }
 
-/** The steps at the top: a numbered row (on phones: "Step 2 of 4 · Tickets"). */
+/**
+ * The steps: a numbered row at the top (on phones: "Step 2 of 4 · Tickets"), or
+ * with "stepsNav": "side" a line of nodes down the left (bindFormStepsSideLayout).
+ */
 function renderFormStepsNav(state) {
     const nav = document.createElement('nav');
     nav.className = 'col-12 lab-form-steps';
@@ -157,18 +205,16 @@ function renderFormStepsNav(state) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'lab-form-steps-button';
-        button.innerHTML = '<span class="lab-form-steps-number"></span><span class="lab-form-steps-label"></span>';
-        button.querySelector('.lab-form-steps-number').textContent = String(index + 1);
+        button.innerHTML = '<span class="lab-form-steps-number"><span class="lab-form-steps-digit"></span><i class="fas fa-check lab-form-steps-check" aria-hidden="true"></i></span>'
+            + '<span class="lab-form-steps-text"><span class="lab-form-steps-label"></span><span class="lab-form-steps-sub"></span></span>';
+        button.querySelector('.lab-form-steps-digit').textContent = String(index + 1);
         button.querySelector('.lab-form-steps-label').textContent = step.label;
-        button.addEventListener('click', () => {
-            if (index <= state.reached || (index === state.current + 1 && validateFormStep(state, state.current))) {
-                showFormStep(state, index);
-            }
-        });
+        button.addEventListener('click', () => goToFormStep(state, index));
         item.appendChild(button);
         list.appendChild(item);
         step.navItem = item;
         step.navButton = button;
+        step.navSub = button.querySelector('.lab-form-steps-sub');
     });
     nav.appendChild(list);
 
@@ -176,14 +222,55 @@ function renderFormStepsNav(state) {
     return { nav, compact };
 }
 
-/** Back and Next beside the form's own Save (Save shows on the last step only). */
+/**
+ * "stepsNav": "side": the steps down the left of the form, while the form is
+ * wide enough for both (else the row at the top, as on a phone).
+ */
+function bindFormStepsSideLayout(state) {
+    const { formElement } = state;
+    const apply = () => {
+        const width = (formElement.parentElement || formElement).getBoundingClientRect().width;
+        const side = width >= 600;
+        formElement.classList.toggle('lab-form-steps-side', side);
+        state.nav.nav.classList.toggle('lab-form-steps-vertical', side);
+    };
+    apply();
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(() => apply()).observe(formElement.parentElement || formElement);
+    }
+}
+
+/** The form's own Save: in it, outside with form="…", or a window's (form.__submitButton). */
+function findFormStepsSubmits(formElement) {
+    return [
+        ...formElement.querySelectorAll('[type="submit"]'),
+        ...document.querySelectorAll(`[type="submit"][form="${CSS.escape(formElement.id)}"]`),
+        ...(formElement.__submitButton ? [formElement.__submitButton] : []),
+    ].filter((el, i, all) => el && all.indexOf(el) === i);
+}
+
+/** Save pressed (not Enter in a field): known while its submit runs. */
+function watchFormStepsSave(state, submits) {
+    submits.forEach((button) => {
+        if (button.__stepsWatched) {
+            return;
+        }
+        button.__stepsWatched = true;
+        button.addEventListener('click', () => {
+            state.savePressed = true;
+            setTimeout(() => { state.savePressed = false; }, 0);
+        }, true);
+    });
+}
+
+/**
+ * Back and Next beside the form's own Save (Save shows on the last step only).
+ * A window adds its buttons after the form is drawn: Back and Next wait in a
+ * row of their own, then move beside them.
+ */
 function renderFormStepsButtons(state) {
     const { formElement } = state;
-    const id = formElement.id;
-    const submits = [
-        ...formElement.querySelectorAll('[type="submit"]'),
-        ...document.querySelectorAll(`[type="submit"][form="${CSS.escape(id)}"]`),
-    ].filter((el, i, all) => all.indexOf(el) === i);
+    const submits = findFormStepsSubmits(formElement);
 
     const back = document.createElement('button');
     back.type = 'button';
@@ -197,6 +284,7 @@ function renderFormStepsButtons(state) {
     next.innerHTML = 'Next <i class="fas fa-fw fa-arrow-right"></i>';
     next.addEventListener('click', () => goToNextStep(state));
 
+    watchFormStepsSave(state, submits);
     const host = submits[0]?.parentElement;
     if (host) {
         host.insertBefore(back, host.firstChild);
@@ -212,9 +300,33 @@ function renderFormStepsButtons(state) {
         back.classList.add('me-auto');
         bar.append(back, next);
         formElement.appendChild(bar);
+        waitForFormStepsSubmits(state, bar);
     }
 
     return { back, next, submits };
+}
+
+/** The window's Save appeared: Back and Next go beside it, and Save follows the steps. */
+function waitForFormStepsSubmits(state, bar) {
+    if (typeof MutationObserver !== 'function') {
+        return;
+    }
+    const observer = new MutationObserver(() => {
+        const submits = findFormStepsSubmits(state.formElement);
+        if (!submits.length || !state.buttons) {
+            return;
+        }
+        observer.disconnect();
+        const { back, next } = state.buttons;
+        submits[0].parentElement.insertBefore(back, submits[0].parentElement.firstChild);
+        submits[0].after(next);
+        bar.remove();
+        state.buttons.submits = submits;
+        watchFormStepsSave(state, submits);
+        updateFormStepsNav(state);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    setTimeout(() => observer.disconnect(), 10000);
 }
 
 function showFormStep(state, index, { scroll = true } = {}) {
@@ -234,21 +346,8 @@ function showFormStep(state, index, { scroll = true } = {}) {
         step.sections.forEach((section) => {
             section.classList.toggle('d-none', i !== index);
         });
-        const hidden = isFormStepHidden(step);
-        step.navItem.hidden = hidden;
-        step.navItem.classList.toggle('is-current', i === index);
-        step.navItem.classList.toggle('is-done', i < index || (state.editing && i !== index));
-        step.navButton.disabled = i > state.reached && i !== index + 1;
-        step.navButton.setAttribute('aria-current', i === index ? 'step' : 'false');
     });
-
-    const position = visible.indexOf(index) + 1;
-    state.nav.compact.textContent = `Step ${position} of ${visible.length} · ${state.steps[index].label}`;
-
-    const last = index === lastVisibleStep(state);
-    state.buttons.back.classList.toggle('invisible', index === visible[0]);
-    state.buttons.next.classList.toggle('d-none', last);
-    state.buttons.submits.forEach((button) => button.classList.toggle('d-none', !last));
+    updateFormStepsNav(state);
 
     if (state.steps[index].review) {
         renderFormStepsReview(state, index);
@@ -264,6 +363,66 @@ function showFormStep(state, index, { scroll = true } = {}) {
     }
 }
 
+/**
+ * The steps' nodes, the "Step 2 of 4" line and the buttons, for the step shown
+ * (again when a choice shows or hides a step).
+ */
+function updateFormStepsNav(state) {
+    const index = state.current;
+    const visible = visibleStepIndexes(state);
+    if (!visible.length) {
+        return;
+    }
+
+    state.steps.forEach((step, i) => {
+        step.navItem.hidden = isFormStepHidden(step);
+        step.navItem.classList.toggle('is-current', i === index);
+        step.navItem.classList.toggle('is-done', i !== index && (i < index || state.editing || i <= state.reached));
+        step.navItem.classList.toggle('is-optional', step.optional);
+        step.navButton.setAttribute('aria-current', i === index ? 'step' : 'false');
+        step.navSub.textContent = step.navItem.classList.contains('has-error')
+            ? 'Something is missing'
+            : (step.optional ? 'Optional' : '');
+    });
+
+    const position = Math.max(visible.indexOf(index), 0) + 1;
+    state.nav.compact.textContent = `Step ${position} of ${visible.length} · ${state.steps[index].label}`;
+
+    // Editing with the steps down the side: Save on every step (change one part, save).
+    const last = index === lastVisibleStep(state);
+    const saveHere = last || (state.side && state.editing);
+    state.buttons.back.classList.toggle('invisible', index === visible[0]);
+    state.buttons.next.classList.toggle('d-none', last);
+    state.buttons.next.classList.toggle('btn-primary', !saveHere);
+    state.buttons.next.classList.toggle('btn-outline-secondary', saveHere);
+    state.buttons.submits.forEach((button) => button.classList.toggle('d-none', !saveHere));
+}
+
+/**
+ * A step chosen in the steps: one before (or this one) opens; one further on
+ * opens when nothing is missing in the steps on the way (else the first of
+ * them opens, showing what is missing).
+ */
+function goToFormStep(state, index) {
+    if (index <= state.current) {
+        showFormStep(state, index);
+        return true;
+    }
+    const between = visibleStepIndexes(state).filter((i) => i >= state.current && i < index);
+    for (const i of between) {
+        if (formStepControls(state.steps[i]).some((el) => !el.checkValidity())) {
+            if (i !== state.current) {
+                showFormStep(state, i);
+            }
+            validateFormStep(state, i);
+            return false;
+        }
+        state.steps[i].navItem.classList.remove('has-error');
+    }
+    showFormStep(state, index);
+    return true;
+}
+
 function goToNextStep(state) {
     if (!validateFormStep(state, state.current)) {
         return false;
@@ -272,6 +431,9 @@ function goToNextStep(state) {
     const next = visible.find((i) => i > state.current);
     if (next !== undefined) {
         showFormStep(state, next);
+    } else {
+        // The steps after this one were hidden meanwhile: this is the last, Save shows.
+        updateFormStepsNav(state);
     }
     return true;
 }
@@ -304,6 +466,8 @@ function validateFormStep(state, index) {
     const step = state.steps[index];
     const invalid = formStepControls(step).filter((el) => !el.checkValidity());
     step.sections.forEach((section) => section.classList.toggle('was-validated', invalid.length > 0));
+    step.navItem.classList.toggle('has-error', invalid.length > 0);
+    updateFormStepsNav(state);
     if (invalid.length) {
         invalid[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
         invalid[0].focus({ preventScroll: true });
@@ -330,10 +494,15 @@ function openStepOfFirstError(state) {
     const invalid = state.formElement.querySelector('.is-invalid, [aria-invalid="true"]');
     const section = invalid?.closest('.lab-form-section');
     const index = section ? state.steps.findIndex((step) => step.sections.includes(section)) : -1;
+    if (index >= 0) {
+        state.steps[index].navItem.classList.add('has-error');
+    }
     if (index >= 0 && index !== state.current) {
         state.reached = Math.max(state.reached, index);
         showFormStep(state, index);
         invalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+        updateFormStepsNav(state);
     }
 }
 
@@ -419,6 +588,12 @@ function formStepsFieldsBySection(formMeta) {
 function formStepsDisplayValue(formElement, field) {
     const name = CSS.escape(field.id);
     const scope = formElement;
+
+    // A password is never shown (by its schema type, so the eye button can't reveal it here).
+    if (field.type === 'password') {
+        const typed = [...scope.querySelectorAll(`[name="${name}"]`)].some((el) => el.value !== '');
+        return typed ? '••••••••' : null;
+    }
 
     if (field.type === 'repeater') {
         const container = scope.querySelector(`[data-repeater-for="${name}"]`);
@@ -540,21 +715,48 @@ function writeStepToUrl(key, isFirst) {
 
 /* ---- Creating: what was typed, kept on this browser until saved ---- */
 
+/** Each person's (data-viewer) and each page's own (its address, e.g. under one parent). */
 function formStepsDraftKey(state) {
-    return `${FORM_STEPS_DRAFT_PREFIX}${state.formElement.dataset.viewer || 'guest'}:${state.formElement.id}`;
+    return `${FORM_STEPS_DRAFT_PREFIX}${state.formElement.dataset.viewer}:${window.location.pathname}:${state.formElement.id}`;
+}
+
+/** The schema's password fields: never kept or shown, also while shown as text (eye button). */
+function formStepsPasswordNames(state) {
+    return new Set((state.formMeta?.fields || []).filter((f) => f?.type === 'password').map((f) => f.id));
 }
 
 function formStepsDraftControls(state) {
+    const passwords = formStepsPasswordNames(state);
     return [...state.formElement.querySelectorAll('input[name], select[name], textarea[name]')]
         .filter((el) => el.type !== 'hidden' && el.type !== 'file' && el.type !== 'password'
+            && !passwords.has(el.name.replace(/\[\]$/, ''))
             && !el.closest('.lab-repeater') && el.name !== 'form_id');
 }
 
+/** The fields the page filled in itself (its formData): a draft never replaces them. */
+function formStepsPageFilled(state) {
+    let data = {};
+    try {
+        data = JSON.parse(state.formElement.__pageFormData || state.formElement.dataset.formData || '{}') || {};
+    } catch (e) {
+        data = {};
+    }
+    return new Set(Object.keys(data).filter((key) => {
+        const value = data[key];
+        return value !== null && value !== '' && !(Array.isArray(value) && value.length === 0);
+    }));
+}
+
 function bindFormStepsDraft(state) {
-    let timer = null;
     const save = () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
+        if (state.draftDone) {
+            return;
+        }
+        clearTimeout(state.draftTimer);
+        state.draftTimer = setTimeout(() => {
+            if (state.draftDone) {
+                return;
+            }
             const values = {};
             formStepsDraftControls(state).forEach((el) => {
                 if (el.type === 'checkbox' || el.type === 'radio') {
@@ -589,8 +791,9 @@ function restoreFormStepsDraft(state) {
         return;
     }
 
+    const pageFilled = formStepsPageFilled(state);
     formStepsDraftControls(state).forEach((el) => {
-        if (!(el.name in draft.values)) {
+        if (!(el.name in draft.values) || pageFilled.has(el.name.replace(/\[\]$/, ''))) {
             return;
         }
         const value = draft.values[el.name];
@@ -627,7 +830,10 @@ function restoreFormStepsDraft(state) {
     state.nav.nav.after(note);
 }
 
+/** Saved (or Start over): forget it, and keep a pending write from bringing it back. */
 function clearFormStepsDraft(state) {
+    clearTimeout(state.draftTimer);
+    state.draftDone = true;
     try {
         window.localStorage.removeItem(formStepsDraftKey(state));
     } catch (e) {

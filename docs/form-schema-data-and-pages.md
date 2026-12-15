@@ -102,6 +102,25 @@ Set on the schema to show one step at a time, with a numbered row of steps at th
 - **Creating**: steps open one after another, and what was typed is kept on this browser until it is saved ("Continued where you left off", with **Start over**), each signed-in person's apart; files and repeater rows are not kept. **Editing** a record: every step is open, click any. **View** mode is not in steps.
 - The step shown is in the address (`?step=tickets`), so a reload stays there.
 - Checkbox and radio options may take `"hint"` (a line under the option) and `"disabled": true` (shown, can't be chosen; e.g. a feature not built yet).
+- **Click a step to go to it.** One further on opens when nothing is missing in the steps on the way; otherwise the first of them opens and is marked in red, *Something is missing*.
+- In a window (e.g. a list's Create button) the form is in steps too; Back and Next sit beside the window's Save.
+
+#### Steps down the side: `"stepsNav": "side"`
+
+A long form whose parts people jump between (an event: basics, seating, tickets…) can show its steps down the left instead of the row at the top: a line joining one node per step, a tick on the steps done, staying in view while the form scrolls. Forms without the key keep the row; where the form is narrower than 600 px (a phone, a small panel) the row comes back.
+
+```json
+{"layout": "steps", "stepsNav": "side", "fields": [
+  {"id": "basics", "type": "section", "label": "Event", "step": "basics", "stepLabel": "Basics"},
+  {"id": "look", "type": "section", "label": "Page look", "step": "look", "optional": true},
+  {"id": "seating", "type": "section", "label": "Seating", "optional": true, "showWhen": {"field": "features", "equals": "venue"}},
+  {"id": "publish", "type": "section", "label": "Review and publish", "stepLabel": "Review", "review": true}
+]}
+```
+
+- `"optional": true` on a section says *Optional* under its step's name, so people see what they can pass by.
+- **Editing** a record, Save is on every step: open the part to change, change it, save.
+- A step shown by a condition (here Seating, while the *Venue and seating* box is ticked) appears and goes as the choice changes. `showWhen` on a group of checkboxes matches when any box ticked is one of `equals`.
 
 ## Tables: split view and Create button
 

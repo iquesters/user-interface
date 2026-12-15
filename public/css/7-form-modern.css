@@ -293,11 +293,26 @@ form.lab-form:not(:has(input:not([type="hidden"]), select, textarea)):not(:has(.
     position: relative;
     z-index: 1;
 }
+.lab-form-steps-text {
+    display: block;
+    max-width: 100%;
+    min-width: 0;
+}
 .lab-form-steps-label {
+    display: block;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+/* "Optional", "Something is missing" and the tick: the steps down the side only. */
+.lab-form-steps-sub,
+.lab-form-steps-check {
+    display: none;
+}
+.lab-form-steps-item.has-error .lab-form-steps-number {
+    border-color: var(--bs-danger);
+    color: var(--bs-danger);
 }
 .lab-form-steps-item.is-done .lab-form-steps-number {
     border-color: var(--bs-primary);
@@ -333,6 +348,120 @@ form.lab-form:not(:has(input:not([type="hidden"]), select, textarea)):not(:has(.
         top: .875rem;
     }
 }
+/* ---- The steps down the side (schema "stepsNav": "side"): a line joining one node per step ---- */
+form.lab-form-steps-side {
+    display: grid;
+    grid-template-columns: clamp(9.5rem, 24%, 14rem) minmax(0, 1fr);
+    column-gap: 1.75rem;
+    align-items: start;
+}
+form.lab-form-steps-side > * {
+    grid-column: 2;
+}
+form.lab-form-steps-side > .lab-form-steps {
+    grid-column: 1;
+    grid-row: 1 / span 60;
+    align-self: start;
+    position: sticky;
+    top: 1rem;
+    margin-bottom: 0;
+    padding-top: .5rem;
+}
+.lab-form-steps-vertical .lab-form-steps-compact {
+    display: none;
+}
+.lab-form-steps-vertical .lab-form-steps-list {
+    flex-direction: column;
+    gap: 0;
+}
+.lab-form-steps-vertical .lab-form-steps-item {
+    flex: none;
+    padding-bottom: 1.35rem;
+}
+.lab-form-steps-vertical .lab-form-steps-item:last-child {
+    padding-bottom: 0;
+}
+/* The line: from under one node to the next, filled up to the step reached. */
+.lab-form-steps-vertical .lab-form-steps-item:not(:last-child)::after {
+    top: 2.15rem;
+    bottom: .15rem;
+    left: calc(1rem - 1px);
+    right: auto;
+    width: 2px;
+    height: auto;
+    border-radius: 2px;
+}
+.lab-form-steps-vertical .lab-form-steps-button {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: .75rem;
+    text-align: left;
+    font-size: .875rem;
+    border-radius: var(--bs-border-radius);
+}
+.lab-form-steps-vertical .lab-form-steps-button:hover .lab-form-steps-label,
+.lab-form-steps-vertical .lab-form-steps-button:focus-visible .lab-form-steps-label {
+    color: var(--bs-primary);
+}
+.lab-form-steps-vertical .lab-form-steps-number {
+    flex: none;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.lab-form-steps-vertical .lab-form-steps-text {
+    padding-top: .35rem;
+}
+.lab-form-steps-vertical .lab-form-steps-label {
+    white-space: normal;
+    line-height: 1.25;
+}
+.lab-form-steps-vertical .lab-form-steps-sub {
+    display: block;
+    margin-top: .15rem;
+    font-size: .75rem;
+    font-weight: 400;
+    color: var(--bs-secondary-color);
+}
+.lab-form-steps-vertical .lab-form-steps-sub:empty {
+    display: none;
+}
+/* Done: a tick in the node (the current step keeps its number). */
+.lab-form-steps-vertical .lab-form-steps-item.is-done:not(.has-error) .lab-form-steps-digit {
+    display: none;
+}
+.lab-form-steps-vertical .lab-form-steps-item.is-done:not(.has-error) .lab-form-steps-check {
+    display: inline-block;
+    font-size: .8rem;
+}
+.lab-form-steps-vertical .lab-form-steps-item.is-done .lab-form-steps-number {
+    background: var(--bs-primary-bg-subtle);
+}
+.lab-form-steps-vertical .lab-form-steps-item.is-current .lab-form-steps-number {
+    box-shadow: 0 0 0 4px var(--bs-primary-bg-subtle);
+}
+/* An optional step not yet reached: a dashed ring. */
+.lab-form-steps-vertical .lab-form-steps-item.is-optional:not(.is-done):not(.is-current) .lab-form-steps-number {
+    border-style: dashed;
+}
+.lab-form-steps-item.has-error .lab-form-steps-number,
+.lab-form-steps-vertical .lab-form-steps-item.has-error .lab-form-steps-number {
+    border-color: var(--bs-danger);
+    background: var(--bs-danger-bg-subtle);
+    color: var(--bs-danger);
+    box-shadow: none;
+}
+.lab-form-steps-item.is-current.has-error .lab-form-steps-number,
+.lab-form-steps-vertical .lab-form-steps-item.is-current.has-error .lab-form-steps-number {
+    background: var(--bs-danger);
+    color: #fff;
+    box-shadow: 0 0 0 4px var(--bs-danger-bg-subtle);
+}
+.lab-form-steps-vertical .lab-form-steps-item.has-error .lab-form-steps-sub {
+    color: var(--bs-danger);
+}
+.lab-form-steps-vertical .lab-form-steps-item.is-current .lab-form-steps-button {
+    color: var(--bs-body-color);
+}
+
 /* Review: one block per step before it, with Edit. */
 .lab-form-steps-review {
     display: grid;

@@ -17,7 +17,8 @@ async function setupFormBlock(formCol, formMeta) {
         // }
         formCol.appendChild(fragment)
 
-        const form = document.getElementById(formMeta.id)
+        // The form being set up; by id only for a caller that gave no element.
+        const form = formMeta.formElement || document.getElementById(formMeta.id)
         wrapElement(form, fragment)
 
         // add formId hidden field
@@ -914,6 +915,11 @@ function createOptionButton(field, opt) {
     if (field.required) {
         input.required = true;
     }
+    // As the other options: {"disabled": true} can't be chosen, {"hint": "…"} is a line under it.
+    if (opt.disabled === true) {
+        input.disabled = true;
+        input.checked = false;
+    }
 
     const label = document.createElement('label');
     label.htmlFor = input.id;
@@ -927,6 +933,12 @@ function createOptionButton(field, opt) {
     }
 
     wrap.append(input, label);
+    if (opt.hint) {
+        const hint = document.createElement('div');
+        hint.className = 'form-text mt-0 text-center';
+        hint.textContent = String(opt.hint);
+        wrap.appendChild(hint);
+    }
     return wrap;
 }
 

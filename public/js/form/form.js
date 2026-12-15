@@ -392,8 +392,10 @@ async function returnToPreferredInboxDetail(detailContext, overrides = {}) {
  * Fields shown only while another field has a value:
  *   {"id": "pass_price", ..., "showWhen": {"field": "is_paid", "equals": true}}
  * A checkbox compares its ticked state (true / false), other fields their value
- * ("equals" may be a list: any of them). Edit / create follow the input as it
- * changes; view mode uses the record's value. Hidden fields keep their value.
+ * ("equals" may be a list: any of them); a group of checkboxes matches when any
+ * box ticked is one of them (e.g. "equals": "venue" with features venue and
+ * schedule ticked). Edit / create follow the input as it changes; view mode
+ * uses the record's value. Hidden fields keep their value.
  */
 function applyFieldVisibility(formElement, formMeta) {
     const rules = (formMeta?.fields || []).filter((field) => field?.showWhen?.field && field._domId);
@@ -415,19 +417,24 @@ function applyFieldVisibility(formElement, formMeta) {
         if (!inputs.length) {
             return record?.[name];
         }
-        if (inputs[0].type === 'checkbox' && inputs.length === 1) {
+        if (inputs[0].type === 'checkbox' && inputs.length === 1 && !inputs[0].name.endsWith('[]')) {
             return inputs[0].checked;
         }
-        if (inputs[0].type === 'radio' || inputs[0].type === 'checkbox') {
+        if (inputs[0].type === 'checkbox') {
+            return inputs.filter((el) => el.checked).map((el) => el.value);
+        }
+        if (inputs[0].type === 'radio') {
             return inputs.find((el) => el.checked)?.value ?? null;
         }
         return inputs[0].value;
     };
     const matches = (value, expected) => {
         const list = Array.isArray(expected) ? expected : [expected];
+        // A group of checkboxes (or a record's list): any of its values.
+        const values = Array.isArray(value) ? value : [value];
         return list.some((want) => (typeof want === 'boolean'
-            ? Boolean(value === true || value === 1 || value === '1' || value === 'true') === want
-            : String(value ?? '') === String(want)));
+            ? (Array.isArray(value) ? value.length > 0 : Boolean(value === true || value === 1 || value === '1' || value === 'true')) === want
+            : values.some((one) => String(one ?? '') === String(want))));
     };
     // A field shows when its condition holds and the field it depends on shows too
     // (e.g. "Valid from" needs "Valid", which is hidden for a physical item).
@@ -863,6 +870,9 @@ async function setupForm(formElement) {
         ? transportConfig.endpoint.replace('{uid}', formElement.dataset.entityUid || '')
         : null;
     formElement.__formMeta = formMeta;
+    // This form element itself (not saved with the settings): another form with the same id on the
+    // page (e.g. an "Add a venue" form above a venue's record) must not be the one filled in.
+    Object.defineProperty(formMeta, 'formElement', { value: formElement, enumerable: false, configurable: true, writable: true });
 
     const renderMode = formElement.dataset.renderMode || formMeta.renderMode || 'default';
     formMeta.renderMode = renderMode;
@@ -871,6 +881,10 @@ async function setupForm(formElement) {
         await renderFormForModal(formElement, formMeta);
         applyFieldVisibility(formElement, formMeta);
         bindDynamicFormSubmit(formElement, formMeta);
+        // "layout": "steps" in a window too (e.g. New event from a table).
+        if (typeof setupFormSteps === 'function') {
+            setupFormSteps(formElement, formMeta);
+        }
         appendFormSchemaLabel(formElement, formMeta);
         return formMeta;
     }
