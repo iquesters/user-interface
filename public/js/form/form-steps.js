@@ -353,7 +353,7 @@ function showFormStep(state, index, { scroll = true } = {}) {
         renderFormStepsReview(state, index);
     }
 
-    writeStepToUrl(state.steps[index].key, index === visible[0]);
+    writeStepToUrl(state.steps[index].key, index === visible[0], state);
 
     if (scroll) {
         const top = state.nav.nav.getBoundingClientRect().top + window.scrollY - 80;
@@ -691,7 +691,18 @@ function formStepsRowText(row, field) {
 
 /* ---- The step in the address: ?step=tickets ---- */
 
+/**
+ * A steps form in a window (modal) keeps its step to itself: the page behind it has its own
+ * address (a table there sends every query parameter it doesn't know to its data_url).
+ */
+function formStepsInModal(state) {
+    return state?.formMeta?.renderMode === 'modal' || Boolean(state?.formElement?.closest?.('.modal'));
+}
+
 function stepIndexFromUrl(state) {
+    if (formStepsInModal(state)) {
+        return null;
+    }
     try {
         const key = new URL(window.location.href).searchParams.get('step');
         const index = key ? state.steps.findIndex((step) => step.key === key) : -1;
@@ -701,7 +712,10 @@ function stepIndexFromUrl(state) {
     }
 }
 
-function writeStepToUrl(key, isFirst) {
+function writeStepToUrl(key, isFirst, state = null) {
+    if (formStepsInModal(state)) {
+        return;
+    }
     try {
         const url = new URL(window.location.href);
         if (isFirst) {
@@ -815,7 +829,7 @@ function restoreFormStepsDraft(state) {
     if (stepIndex > 0) {
         state.reached = stepIndex;
         if (stepIndexFromUrl(state) === null) {
-            writeStepToUrl(draft.step, false);
+            writeStepToUrl(draft.step, false, state);
         }
     }
 
@@ -828,7 +842,7 @@ function restoreFormStepsDraft(state) {
     reset.textContent = 'Start over';
     reset.addEventListener('click', () => {
         clearFormStepsDraft(state);
-        writeStepToUrl('', true);
+        writeStepToUrl('', true, state);
         window.location.reload();
     });
     note.appendChild(reset);
