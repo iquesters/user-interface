@@ -175,6 +175,9 @@ function renderRepeaterRow(field, row) {
     const grid = document.createElement('div');
     grid.classList.add('row', 'g-2', 'align-items-end');
     if (asCard) grid.classList.add('row-gap-3');
+    // Card rows: sub-fields with "more": true go under a "More options" link (open when one has a value).
+    const moreGrid = document.createElement('div');
+    moreGrid.classList.add('row', 'g-2', 'align-items-end', 'row-gap-3', 'mt-1', 'lab-repeater-more-fields');
 
     repeaterSubFields(field).forEach(sub => {
         // Hidden (e.g. the row's record id): kept and sent, not shown.
@@ -187,6 +190,7 @@ function renderRepeaterRow(field, row) {
             card.appendChild(hidden);
             return;
         }
+        const target = asCard && sub.more === true ? moreGrid : grid;
         const col = document.createElement('div');
         const id = `rep-${Math.random().toString(36).slice(2)}`;
         const control = repeaterControl(sub, repeaterCellValue(row, sub));
@@ -251,7 +255,7 @@ function renderRepeaterRow(field, row) {
                 help.textContent = sub.helperText;
                 col.appendChild(help);
             }
-            grid.appendChild(col);
+            target.appendChild(col);
             return;
         }
 
@@ -276,7 +280,7 @@ function renderRepeaterRow(field, row) {
             help.textContent = sub.helperText;
             col.appendChild(help);
         }
-        grid.appendChild(col);
+        target.appendChild(col);
     });
 
     if (!asCard) {
@@ -287,9 +291,49 @@ function renderRepeaterRow(field, row) {
     }
 
     card.appendChild(grid);
+    if (moreGrid.children.length) {
+        const filled = [...moreGrid.querySelectorAll('[data-repeater-field]')]
+            .some(control => (control.type === 'checkbox' ? control.checked : String(control.value || '').trim() !== ''));
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'btn btn-link btn-sm p-0 mt-2 text-decoration-none lab-repeater-more';
+        const setOpen = (open) => {
+            moreGrid.hidden = !open;
+            toggle.setAttribute('aria-expanded', String(open));
+            const icon = document.createElement('i');
+            icon.className = `fas fa-fw fa-chevron-${open ? 'up' : 'down'} me-1`;
+            toggle.replaceChildren(icon, document.createTextNode(open ? 'Fewer options' : (field.moreLabel || 'More options')));
+        };
+        toggle.addEventListener('click', () => setOpen(moreGrid.hidden));
+        setOpen(filled);
+        card.append(toggle, moreGrid);
+    }
     applyRepeaterRowVisibility(field, card);
 
     return card;
+}
+
+/**
+ * A repeater's rows replaced by the ones given (e.g. a select option's "fill":
+ * a ready-made layout to start from). Returns false when the repeater isn't on the form.
+ */
+function setRepeaterRows(form, field, rows) {
+    const list = form?.querySelector(`[data-repeater-for="${CSS.escape(field.id)}"] .lab-repeater-rows`);
+    if (!list) {
+        return false;
+    }
+    list.replaceChildren(...repeaterRowsOf(rows).map(row => renderRepeaterRow(field, row)));
+    numberRepeaterRows(field, list);
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+
+    return true;
+}
+
+/** A repeater with something typed in any row (a choice left at its default doesn't count). */
+function repeaterHasInput(form, field) {
+    return [...(form?.querySelectorAll(`[data-repeater-for="${CSS.escape(field.id)}"] .lab-repeater-row`) || [])]
+        .some(row => [...row.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea')]
+            .some(control => String(control.value || '').trim() !== ''));
 }
 
 /** Card rows are numbered: "Guest 1", "Guest 2"… (again after one is removed). */

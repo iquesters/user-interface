@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (15 Dec)
+- **Live preview field**: `"type": "preview"` with a `url` shows what the form will make, drawn by the server as it is filled in (the form's values POSTed as JSON a moment after each change; the answer's `data.html` shown). Not in view mode, never submitted. Used by the event module's venue form for its seat plan.
+- **An option that fills other fields in**: a select option's `"fill": {"<field id>": value}` sets those fields when picked (a repeater gets those rows), asking first when something is already typed there. Used for a venue's *Start from* layouts.
+- **`"optionsFrom": {"pickOnly": true}`**: a field whose endpoint returns one choice only starts at it (e.g. the one organisation you run).
+
+### Fixed (15 Dec)
+- **Steps are numbered among the steps shown**: a step hidden by a choice (e.g. Seating without the seating feature) no longer leaves a gap (1, 2, 3, 4, 6…).
+- **Dates read as dates in view mode**: a `date` or `datetime-local` value shows as "23 Jan 2027, 6:30 pm", not "2027-01-23T18:30".
+
 ### Fixed
 - **A record's form fills in only itself.** On a page with another form of the same id (e.g. an *Add a venue* form above the list of venues), opening a record took that other form over: the record showed an empty form in create mode and the add form was gone. `setupForm()` keeps its element on the form's settings (`formMeta.formElement`, not saved with them) and the form block uses it, not `document.getElementById()`.
 

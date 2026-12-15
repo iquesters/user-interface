@@ -30,6 +30,17 @@ The endpoint returns `{"success": true, "data": [{"value": "...", "label": "..."
 
 In view mode, a select or radio field shows the option label, not the stored value; a checkbox group shows the labels of the picked options.
 
+**Picked when it's the only choice:** `"optionsFrom": {"url": "…", "pickOnly": true}` starts the field at its only option when the endpoint returns just one (e.g. the one organisation you run). With several, or a `default`, nothing changes.
+
+**An option that fills other fields in:** an option with `"fill": {"<field id>": value, …}` sets those fields when it is picked; a repeater gets the rows given. When they already hold something typed, the person is asked first. For example, a venue's *Start from*:
+
+```json
+{ "id": "start", "type": "select", "showIn": ["create"], "options": [
+  { "value": "", "label": "Nothing: I will add the zones myself" },
+  { "value": "hall", "label": "A hall", "fill": { "zones": [{ "name": "Hall", "kind": "numbered", "rows": "A-L: 16" }] } }
+]}
+```
+
 ## Repeatable group
 
 `"type": "repeater"` edits a list of rows that all have the same fields. Business entity forms use it for a has-many part.
@@ -49,6 +60,18 @@ In view mode, a select or radio field shows the option label, not the stored val
 - **Edit mode:** a card per row with a remove button, and an add button.
 - **View mode:** a small table.
 - **Server errors:** shown under the field, keyed by its `id`.
+
+## Live preview: `"type": "preview"`
+
+A picture of what the form will make, drawn by the server while the form is filled in (e.g. a venue's seat plan as people will see it):
+
+```json
+{ "id": "seat_preview", "type": "preview", "label": "Seat plan", "url": "/events/manage/venues/preview", "size": 12, "showIn": ["create", "edit"] }
+```
+
+- A moment (0.6 s) after each change, the form's values (as they would be submitted) are POSTed as JSON to `url` (`{uid}`: the form's record). The endpoint returns `{"success": true, "data": {"html": "…"}}`, and that HTML is shown. It must save nothing.
+- Not shown in view mode, and not submitted.
+- If the call fails, the preview keeps what it showed and says so quietly; saving still works.
 
 ## Record from the schema's own endpoint
 

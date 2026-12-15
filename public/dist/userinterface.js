@@ -2460,6 +2460,11 @@ async function loadRemoteFieldOptions(formMeta, entityUid = null) {
             const url = entityUid ? field.optionsFrom.url.replace('{uid}', encodeURIComponent(entityUid)) : field.optionsFrom.url;
             const options = await fetchSessionJsonData(url);
             field.options = Array.isArray(options) ? options : [];
+            // "pickOnly": true: with one choice only (e.g. the one organisation you run), it starts picked.
+            const real = field.options.filter(option => String(option?.value ?? '') !== '');
+            if (field.optionsFrom.pickOnly === true && real.length === 1 && field.default === undefined) {
+                field.default = real[0].value;
+            }
             // "empty": a first option for "nothing picked" (selects).
             if (typeof field.optionsFrom.empty === 'string') {
                 field.options.unshift({ value: '', label: field.optionsFrom.empty });
@@ -2646,6 +2651,14 @@ async function addField(field, addTo,formMeta) {
         return;
     }
 
+    // "type": "preview": what the form will make, drawn by the server while it is filled in.
+    if (isPreviewField(field)) {
+        if (!(typeof isFormReadOnly === 'function' && isFormReadOnly(formMeta))) {
+            renderPreviewField(field, addTo);
+        }
+        return;
+    }
+
 
     if (field.type === INPUT_TYPE.HIDDEN) {
         const input = document.createElement(HTML_TAG.INPUT);
@@ -2719,6 +2732,11 @@ async function addField(field, addTo,formMeta) {
         // ✅ Create select element
         const select = createSelectInput(field);
         fragment.appendChild(select);
+
+        // Options with "fill": picking one fills other fields in (e.g. "Start from: Theatre" draws its zones).
+        if (Array.isArray(field.options) && field.options.some(opt => opt?.fill && typeof opt.fill === 'object')) {
+            select.addEventListener('change', () => applyOptionFill(select, field));
+        }
 
         // Apply select Frontend validation
         // applySelectValidation(field, select);
@@ -2928,7 +2946,95 @@ function isSectionField(field = {}) {
 
 /** Fields that only shape the layout: never submitted, never validated. */
 function isLayoutField(field = {}) {
-    return isSpacerField(field) || isSectionField(field);
+    return isSpacerField(field) || isSectionField(field) || isPreviewField(field);
+}
+
+function isPreviewField(field = {}) {
+    return field?.type === 'preview';
+}
+
+/**
+ * "type": "preview", "url": "/…/preview": a live picture of what the form will
+ * make (e.g. a venue's seat plan). Shown while filling in (not in view mode):
+ * the form's values are POSTed (JSON) to "url" ("{uid}": the form's record) a
+ * moment after each change, and the answer's data.html is shown. Nothing is
+ * saved; a preview that fails says so quietly and saving still works.
+ */
+function renderPreviewField(field, addTo) {
+    const fragment = createFieldFragment(field, addTo);
+    const box = document.createElement('div');
+    box.className = 'lab-form-preview mb-1';
+    if (field.label) {
+        const label = document.createElement('div');
+        label.className = 'form-label mb-1 d-flex align-items-center gap-2';
+        const text = document.createElement('span');
+        text.textContent = field.label;
+        const status = document.createElement('span');
+        status.className = 'small text-body-secondary fw-normal';
+        status.dataset.previewStatus = '';
+        label.append(text, status);
+        box.appendChild(label);
+    }
+    const body = document.createElement('div');
+    body.className = 'lab-form-preview-body border rounded p-2';
+    body.style.minHeight = '4rem';
+    body.style.overflowX = 'auto';
+    body.innerHTML = '<p class="text-body-secondary small mb-0">Drawing…</p>';
+    box.appendChild(body);
+    fragment.appendChild(box);
+    if (typeof createHelperText === 'function' && field.helperText) {
+        createHelperText(field, fragment);
+    }
+
+    let tries = 0;
+    const wire = () => {
+        // On the page and with its schema (set once its fields are drawn).
+        const form = box.closest('form');
+        if (!form || !form.__formMeta) {
+            if (++tries < 100) setTimeout(wire, 50);
+            return;
+        }
+        let timer = null;
+        let seq = 0;
+        const status = box.querySelector('[data-preview-status]');
+        const refresh = async () => {
+            if (!box.isConnected || !form.__formMeta) {
+                return;
+            }
+            const n = ++seq;
+            if (status) status.textContent = 'Updating…';
+            try {
+                const url = String(field.url || '').replace('{uid}', encodeURIComponent(form.dataset.entityUid || ''));
+                const token = form.querySelector('input[name="_token"]')?.value
+                    || document.querySelector('meta[name="csrf-token"]')?.content || '';
+                const response = await fetch(url, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': token },
+                    body: JSON.stringify(serializeDynamicFormPayload(form, form.__formMeta)),
+                });
+                const json = await response.json();
+                if (n !== seq) return;
+                body.innerHTML = response.ok && typeof json?.data?.html === 'string'
+                    ? json.data.html
+                    : '<p class="text-body-secondary small mb-0">Nothing to show yet.</p>';
+                if (status) status.textContent = '';
+            } catch (e) {
+                if (n !== seq) return;
+                if (status) status.textContent = 'Could not update it (saving still works).';
+            }
+        };
+        const later = (event) => {
+            // Changes inside the preview itself (none expected) don't redraw it.
+            if (box.contains(event.target)) return;
+            clearTimeout(timer);
+            timer = setTimeout(refresh, 600);
+        };
+        form.addEventListener('input', later);
+        form.addEventListener('change', later);
+        refresh();
+    };
+    setTimeout(wire, 0);
 }
 
 /**
@@ -3180,9 +3286,55 @@ function getReadOnlyFieldDisplayValue(field) {
         return '—';
     }
 
+    // A date or a date and time reads as one ("23 Jan 2027, 6:30 pm"), not as typed ("2027-01-23T18:30").
+    if (field.type === 'datetime-local' || field.type === 'date') {
+        const text = String(value);
+        const date = new Date(field.type === 'date' ? `${text.slice(0, 10)}T00:00` : text);
+        if (/^\d{4}-\d{2}-\d{2}/.test(text) && !Number.isNaN(date.getTime())) {
+            return field.type === 'date'
+                ? date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+                : date.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+        }
+    }
+
     return value;
 }
 
+
+/**
+ * A select option's "fill": {"<field id>": value, …}: picking it fills those
+ * fields in (a repeater gets those rows). When they already hold something,
+ * the person is asked first.
+ */
+function applyOptionFill(select, field) {
+    const option = (field.options || []).find(opt => String(opt?.value ?? '') === String(select.value));
+    const form = select.closest('form');
+    if (!option?.fill || typeof option.fill !== 'object' || !form) {
+        return;
+    }
+    const fields = Array.isArray(form.__formMeta?.fields) ? form.__formMeta.fields : [];
+    const targets = Object.keys(option.fill).map(id => fields.find(f => f?.id === id)).filter(Boolean);
+    const isRepeater = target => typeof isRepeaterField === 'function' && isRepeaterField(target);
+    const controlOf = target => form.querySelector(`[name="${CSS.escape(target.id)}"]`);
+    const hasInput = targets.some(target => (isRepeater(target)
+        ? repeaterHasInput(form, target)
+        : String(controlOf(target)?.value || '').trim() !== ''));
+    if (hasInput && !window.confirm(`Replace what you have filled in with "${option.label || option.value}"?`)) {
+        return;
+    }
+    targets.forEach(target => {
+        const value = option.fill[target.id];
+        if (isRepeater(target)) {
+            setRepeaterRows(form, target, value);
+            return;
+        }
+        const control = controlOf(target);
+        if (control) {
+            control.value = value ?? '';
+            control.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
+}
 
 function addFieldSize(field, elementToSize) {
     let sizeClasses = [];
@@ -4278,6 +4430,11 @@ function updateFormStepsNav(state) {
 
     state.steps.forEach((step, i) => {
         step.navItem.hidden = isFormStepHidden(step);
+        // Numbered among the steps shown: a hidden step leaves no gap (1, 2, 3, not 1, 2, 4).
+        const digit = step.navItem.querySelector('.lab-form-steps-digit');
+        if (digit && !step.navItem.hidden) {
+            digit.textContent = String(visible.indexOf(i) + 1);
+        }
         step.navItem.classList.toggle('is-current', i === index);
         step.navItem.classList.toggle('is-done', i !== index && (i < index || state.editing || i <= state.reached));
         step.navItem.classList.toggle('is-optional', step.optional);
@@ -7948,6 +8105,9 @@ function renderRepeaterRow(field, row) {
     const grid = document.createElement('div');
     grid.classList.add('row', 'g-2', 'align-items-end');
     if (asCard) grid.classList.add('row-gap-3');
+    // Card rows: sub-fields with "more": true go under a "More options" link (open when one has a value).
+    const moreGrid = document.createElement('div');
+    moreGrid.classList.add('row', 'g-2', 'align-items-end', 'row-gap-3', 'mt-1', 'lab-repeater-more-fields');
 
     repeaterSubFields(field).forEach(sub => {
         // Hidden (e.g. the row's record id): kept and sent, not shown.
@@ -7960,6 +8120,7 @@ function renderRepeaterRow(field, row) {
             card.appendChild(hidden);
             return;
         }
+        const target = asCard && sub.more === true ? moreGrid : grid;
         const col = document.createElement('div');
         const id = `rep-${Math.random().toString(36).slice(2)}`;
         const control = repeaterControl(sub, repeaterCellValue(row, sub));
@@ -8024,7 +8185,7 @@ function renderRepeaterRow(field, row) {
                 help.textContent = sub.helperText;
                 col.appendChild(help);
             }
-            grid.appendChild(col);
+            target.appendChild(col);
             return;
         }
 
@@ -8049,7 +8210,7 @@ function renderRepeaterRow(field, row) {
             help.textContent = sub.helperText;
             col.appendChild(help);
         }
-        grid.appendChild(col);
+        target.appendChild(col);
     });
 
     if (!asCard) {
@@ -8060,9 +8221,49 @@ function renderRepeaterRow(field, row) {
     }
 
     card.appendChild(grid);
+    if (moreGrid.children.length) {
+        const filled = [...moreGrid.querySelectorAll('[data-repeater-field]')]
+            .some(control => (control.type === 'checkbox' ? control.checked : String(control.value || '').trim() !== ''));
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'btn btn-link btn-sm p-0 mt-2 text-decoration-none lab-repeater-more';
+        const setOpen = (open) => {
+            moreGrid.hidden = !open;
+            toggle.setAttribute('aria-expanded', String(open));
+            const icon = document.createElement('i');
+            icon.className = `fas fa-fw fa-chevron-${open ? 'up' : 'down'} me-1`;
+            toggle.replaceChildren(icon, document.createTextNode(open ? 'Fewer options' : (field.moreLabel || 'More options')));
+        };
+        toggle.addEventListener('click', () => setOpen(moreGrid.hidden));
+        setOpen(filled);
+        card.append(toggle, moreGrid);
+    }
     applyRepeaterRowVisibility(field, card);
 
     return card;
+}
+
+/**
+ * A repeater's rows replaced by the ones given (e.g. a select option's "fill":
+ * a ready-made layout to start from). Returns false when the repeater isn't on the form.
+ */
+function setRepeaterRows(form, field, rows) {
+    const list = form?.querySelector(`[data-repeater-for="${CSS.escape(field.id)}"] .lab-repeater-rows`);
+    if (!list) {
+        return false;
+    }
+    list.replaceChildren(...repeaterRowsOf(rows).map(row => renderRepeaterRow(field, row)));
+    numberRepeaterRows(field, list);
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+
+    return true;
+}
+
+/** A repeater with something typed in any row (a choice left at its default doesn't count). */
+function repeaterHasInput(form, field) {
+    return [...(form?.querySelectorAll(`[data-repeater-for="${CSS.escape(field.id)}"] .lab-repeater-row`) || [])]
+        .some(row => [...row.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea')]
+            .some(control => String(control.value || '').trim() !== ''));
 }
 
 /** Card rows are numbered: "Guest 1", "Guest 2"… (again after one is removed). */

@@ -376,6 +376,11 @@ function updateFormStepsNav(state) {
 
     state.steps.forEach((step, i) => {
         step.navItem.hidden = isFormStepHidden(step);
+        // Numbered among the steps shown: a hidden step leaves no gap (1, 2, 3, not 1, 2, 4).
+        const digit = step.navItem.querySelector('.lab-form-steps-digit');
+        if (digit && !step.navItem.hidden) {
+            digit.textContent = String(visible.indexOf(i) + 1);
+        }
         step.navItem.classList.toggle('is-current', i === index);
         step.navItem.classList.toggle('is-done', i !== index && (i < index || state.editing || i <= state.reached));
         step.navItem.classList.toggle('is-optional', step.optional);
