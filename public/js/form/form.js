@@ -773,6 +773,9 @@ function appendViewModeActions(container, formMeta, formElement) {
     }
 
     if (formMeta.allowEdit) {
+        // "modes.view.editUrl" (opt-in): Edit opens the record's own edit page ("{uid}": this
+        // record), e.g. a venue edited beside its live seat plan; else the form turns to edit here.
+        const editUrl = resolveModeConfig(formMeta).editUrl;
         container.appendChild(
             createHeaderIconButton(
                 'fas fa-pencil-alt',
@@ -780,6 +783,10 @@ function appendViewModeActions(container, formMeta, formElement) {
                 'btn btn-sm btn-link text-dark text-decoration-none d-inline-flex align-items-center gap-1 px-0',
                 (event) => {
                     event.preventDefault();
+                    if (editUrl) {
+                        window.location.href = String(editUrl).replace('{uid}', encodeURIComponent(entityUid));
+                        return;
+                    }
                     switchFormMode(formElement, 'edit', formMeta);
                 }
             )

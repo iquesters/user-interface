@@ -1125,8 +1125,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const isMobile = () => window.innerWidth < 992;
 
+    // Pages without the app's sidebar (sign-in, legal pages): nothing to set up.
     if (!sidebar) {
-        console.error('Sidebar not found');
         return;
     }
 
@@ -2887,6 +2887,12 @@ async function addField(field, addTo,formMeta) {
         }
         fragment.appendChild(formContainer);
 
+        // "swatches": ["#9955BB", …] (a colour field, opt-in): one click picks a ready colour;
+        // the picker beside them stays for any other.
+        if (field.type === 'color' && Array.isArray(field.swatches) && field.swatches.length > 0) {
+            attachColorSwatches(input, field, fragment);
+        }
+
         // "crop": choose the area of an image before it is uploaded.
         if (field.type === 'file' && field.crop && typeof attachImageCrop === 'function') {
             attachImageCrop(input, field, fragment);
@@ -2928,6 +2934,41 @@ async function addField(field, addTo,formMeta) {
         appendFieldInfoAndFeedback(field, formContainer);
     }
 
+}
+
+/** A colour field's ready colours: round buttons under it, the chosen one ringed. */
+function attachColorSwatches(input, field, fragment) {
+    input.classList.add('form-control-color');
+    const row = document.createElement('div');
+    row.className = 'd-flex flex-wrap align-items-center gap-2 mt-2 lab-color-swatches';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', `${field.label || 'Colour'}: ready colours`);
+    const mark = () => row.querySelectorAll('button').forEach(button => {
+        const on = button.dataset.color.toLowerCase() === String(input.value || '').toLowerCase();
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        button.style.boxShadow = on ? '0 0 0 2px #fff, 0 0 0 4px var(--bs-primary)' : '0 0 0 1px rgba(0,0,0,.18)';
+    });
+    field.swatches.forEach(color => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.color = String(color);
+        button.title = String(color);
+        button.setAttribute('aria-label', `Colour ${color}`);
+        button.style.cssText = `width:30px;height:30px;border-radius:50%;border:0;padding:0;background:${color};cursor:pointer;`;
+        button.addEventListener('click', () => {
+            input.value = String(color);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            mark();
+        });
+        row.appendChild(button);
+    });
+    input.addEventListener('input', mark);
+    input.addEventListener('change', mark);
+    fragment.appendChild(row);
+    // The record's value may be filled in after drawing.
+    mark();
+    setTimeout(mark, 300);
 }
 
 function isSpacerField(field = {}) {
@@ -5686,6 +5727,9 @@ function appendViewModeActions(container, formMeta, formElement) {
     }
 
     if (formMeta.allowEdit) {
+        // "modes.view.editUrl" (opt-in): Edit opens the record's own edit page ("{uid}": this
+        // record), e.g. a venue edited beside its live seat plan; else the form turns to edit here.
+        const editUrl = resolveModeConfig(formMeta).editUrl;
         container.appendChild(
             createHeaderIconButton(
                 'fas fa-pencil-alt',
@@ -5693,6 +5737,10 @@ function appendViewModeActions(container, formMeta, formElement) {
                 'btn btn-sm btn-link text-dark text-decoration-none d-inline-flex align-items-center gap-1 px-0',
                 (event) => {
                     event.preventDefault();
+                    if (editUrl) {
+                        window.location.href = String(editUrl).replace('{uid}', encodeURIComponent(entityUid));
+                        return;
+                    }
                     switchFormMode(formElement, 'edit', formMeta);
                 }
             )
@@ -8424,6 +8472,16 @@ function loadRepeaterOptions(url) {
     return repeaterOptionsCache.get(url);
 }
 
+/** An "optionsFrom" address with its "with" fields' current values ({"venue": "venue_id"} → ?venue=12). */
+function repeaterOptionsUrlWith(optionsFrom, form) {
+    const url = new URL(optionsFrom.url, window.location.origin);
+    Object.entries(optionsFrom.with || {}).forEach(([param, fieldId]) => {
+        const control = form?.querySelector(`[name="${CSS.escape(String(fieldId))}"]`);
+        url.searchParams.set(param, control ? String(control.value ?? '') : '');
+    });
+    return url.pathname + url.search;
+}
+
 function repeaterControl(sub, value) {
     let control;
 
@@ -8436,7 +8494,8 @@ function repeaterControl(sub, value) {
         control.classList.add('form-select', 'form-select-sm');
         const empty = document.createElement('option');
         empty.value = '';
-        empty.textContent = '—';
+        // The field's placeholder names the empty choice (e.g. "Any seat"), else a dash.
+        empty.textContent = sub.placeholder || '—';
         control.appendChild(empty);
         const addOptions = (options) => (options || []).forEach(opt => {
             if (opt?.value === '' || opt?.value === null || opt?.value === undefined) {
@@ -8452,7 +8511,37 @@ function repeaterControl(sub, value) {
         if (sub.required) control.required = true;
 
         // "optionsFrom": {"url"}: loaded once per address, shared by every row.
-        if (sub.optionsFrom?.url) {
+        // "with": {"venue": "venue_id"} (opt-in): the address also carries those form fields'
+        // values (?venue=…), and the options load again when they change (the chosen one kept
+        // when it is still there), e.g. a pass's seats from the event's chosen venue.
+        if (sub.optionsFrom?.url && sub.optionsFrom.with && typeof sub.optionsFrom.with === 'object') {
+            const reload = () => {
+                const form = control.closest('form');
+                const keep = control.value || String(value ?? '');
+                loadRepeaterOptions(repeaterOptionsUrlWith(sub.optionsFrom, form)).then(options => {
+                    if (!control.isConnected) return;
+                    [...control.options].slice(1).forEach(option => option.remove());
+                    (options || []).forEach(opt => {
+                        if (opt?.value === '' || opt?.value === null || opt?.value === undefined) return;
+                        const option = document.createElement('option');
+                        option.value = String(opt.value);
+                        option.textContent = opt?.label ?? opt?.text ?? option.value;
+                        option.selected = keep === option.value;
+                        control.appendChild(option);
+                    });
+                });
+            };
+            // Once the row is in the form (its other fields drawn), then on each change of those fields.
+            setTimeout(() => {
+                const form = control.closest('form');
+                reload();
+                Object.values(sub.optionsFrom.with).forEach(fieldId => {
+                    form?.querySelectorAll(`[name="${CSS.escape(String(fieldId))}"]`).forEach(el => {
+                        el.addEventListener('change', () => { if (control.isConnected) reload(); });
+                    });
+                });
+            }, 0);
+        } else if (sub.optionsFrom?.url) {
             loadRepeaterOptions(sub.optionsFrom.url).then(addOptions);
         }
 
@@ -9262,7 +9351,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
 const DEFAULT_MODAL_OPTIONS = {}
 
-const labModal = new bootstrap.Modal('#labModal', {...DEFAULT_MODAL_OPTIONS})
+// Only on pages that have the shared modal (the sign-in and legal pages don't): Bootstrap throws
+// "Cannot read properties of undefined (reading 'backdrop')" for a modal that isn't there.
+const labModal = document.getElementById('labModal') ? new bootstrap.Modal('#labModal', {...DEFAULT_MODAL_OPTIONS}) : null
 const labModalHeader = document.getElementById('labModalHeader')
 const labModalBody = document.getElementById('labModalBody')
 const labModalFooter = document.getElementById('labModalFooter')
@@ -9272,7 +9363,7 @@ const labModalCancelBtn = document.getElementById('labModalCancelBtn')
 let activeSchemaFormModalState = null
 
 const labModalEl = document.getElementById('labModal')
-labModalEl.addEventListener('hidden.bs.modal', event => {
+labModalEl?.addEventListener('hidden.bs.modal', event => {
     // do something...
     activeSchemaFormModalState = null
     resetModalState()
@@ -9281,6 +9372,7 @@ labModalEl.addEventListener('hidden.bs.modal', event => {
 const modalDismissBtnEl = '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>'
 
 function resetModalState() {
+    if (!labModalEl) return // a page without the shared modal
     labModalHeader.innerHTML = ""
     labModalHeader.style.display = "none"
     labModalBody.innerHTML = "..."
@@ -9347,7 +9439,7 @@ function renderBasicModal(modalContent) {
             processModalActions(footer?.actions)
         }
     }
-    labModal.show()
+    labModal?.show()
 }
 
 function getCsrfToken() {

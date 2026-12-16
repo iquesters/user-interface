@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (16-17 Dec, opt-in schema keys)
+- `modes.view.editUrl` on a record's form (the generic table's record): **Edit** opens that page ("{uid}": the record) instead of turning the form to edit in place.
+- `"swatches": ["#9955BB", …]` on a colour field: ready colours to click under the picker.
+- `"optionsFrom": {"url", "with": {"venue": "venue_id"}}` on a repeater's select: the address carries those form fields' values, and the options load again when they change (e.g. a pass's seats from the event's chosen venue).
+- A repeater's select names its empty choice by the field's `placeholder` (e.g. "Any seat").
+- **Help, Privacy policy and Terms redirect to the app's public website** when it has one (foundation's `public_site_url`), so the admin site never shows the template text.
+
+### Fixed (16-17 Dec)
+- **No console errors on pages without the shared modal or the sidebar** (sign-in, legal pages): `modal.js` no longer makes a modal that isn't there ("Cannot read properties of undefined (reading 'backdrop')"), and `app.js` no longer logs "Sidebar not found". Rebuild the bundle.
+
+
 ### Fixed (review of #74, 16 Dec)
 - **A form in steps' review lists a repeater's rows as text lines** (each set as text, never as HTML), instead of a ready-made element, which CodeQL read as page text turned into HTML. Looks the same. Rebuild the bundle.
 

@@ -484,6 +484,16 @@ function loadRepeaterOptions(url) {
     return repeaterOptionsCache.get(url);
 }
 
+/** An "optionsFrom" address with its "with" fields' current values ({"venue": "venue_id"} → ?venue=12). */
+function repeaterOptionsUrlWith(optionsFrom, form) {
+    const url = new URL(optionsFrom.url, window.location.origin);
+    Object.entries(optionsFrom.with || {}).forEach(([param, fieldId]) => {
+        const control = form?.querySelector(`[name="${CSS.escape(String(fieldId))}"]`);
+        url.searchParams.set(param, control ? String(control.value ?? '') : '');
+    });
+    return url.pathname + url.search;
+}
+
 function repeaterControl(sub, value) {
     let control;
 
@@ -496,7 +506,8 @@ function repeaterControl(sub, value) {
         control.classList.add('form-select', 'form-select-sm');
         const empty = document.createElement('option');
         empty.value = '';
-        empty.textContent = '—';
+        // The field's placeholder names the empty choice (e.g. "Any seat"), else a dash.
+        empty.textContent = sub.placeholder || '—';
         control.appendChild(empty);
         const addOptions = (options) => (options || []).forEach(opt => {
             if (opt?.value === '' || opt?.value === null || opt?.value === undefined) {
@@ -512,7 +523,37 @@ function repeaterControl(sub, value) {
         if (sub.required) control.required = true;
 
         // "optionsFrom": {"url"}: loaded once per address, shared by every row.
-        if (sub.optionsFrom?.url) {
+        // "with": {"venue": "venue_id"} (opt-in): the address also carries those form fields'
+        // values (?venue=…), and the options load again when they change (the chosen one kept
+        // when it is still there), e.g. a pass's seats from the event's chosen venue.
+        if (sub.optionsFrom?.url && sub.optionsFrom.with && typeof sub.optionsFrom.with === 'object') {
+            const reload = () => {
+                const form = control.closest('form');
+                const keep = control.value || String(value ?? '');
+                loadRepeaterOptions(repeaterOptionsUrlWith(sub.optionsFrom, form)).then(options => {
+                    if (!control.isConnected) return;
+                    [...control.options].slice(1).forEach(option => option.remove());
+                    (options || []).forEach(opt => {
+                        if (opt?.value === '' || opt?.value === null || opt?.value === undefined) return;
+                        const option = document.createElement('option');
+                        option.value = String(opt.value);
+                        option.textContent = opt?.label ?? opt?.text ?? option.value;
+                        option.selected = keep === option.value;
+                        control.appendChild(option);
+                    });
+                });
+            };
+            // Once the row is in the form (its other fields drawn), then on each change of those fields.
+            setTimeout(() => {
+                const form = control.closest('form');
+                reload();
+                Object.values(sub.optionsFrom.with).forEach(fieldId => {
+                    form?.querySelectorAll(`[name="${CSS.escape(String(fieldId))}"]`).forEach(el => {
+                        el.addEventListener('change', () => { if (control.isConnected) reload(); });
+                    });
+                });
+            }, 0);
+        } else if (sub.optionsFrom?.url) {
             loadRepeaterOptions(sub.optionsFrom.url).then(addOptions);
         }
 

@@ -363,6 +363,12 @@ async function addField(field, addTo,formMeta) {
         }
         fragment.appendChild(formContainer);
 
+        // "swatches": ["#9955BB", …] (a colour field, opt-in): one click picks a ready colour;
+        // the picker beside them stays for any other.
+        if (field.type === 'color' && Array.isArray(field.swatches) && field.swatches.length > 0) {
+            attachColorSwatches(input, field, fragment);
+        }
+
         // "crop": choose the area of an image before it is uploaded.
         if (field.type === 'file' && field.crop && typeof attachImageCrop === 'function') {
             attachImageCrop(input, field, fragment);
@@ -404,6 +410,41 @@ async function addField(field, addTo,formMeta) {
         appendFieldInfoAndFeedback(field, formContainer);
     }
 
+}
+
+/** A colour field's ready colours: round buttons under it, the chosen one ringed. */
+function attachColorSwatches(input, field, fragment) {
+    input.classList.add('form-control-color');
+    const row = document.createElement('div');
+    row.className = 'd-flex flex-wrap align-items-center gap-2 mt-2 lab-color-swatches';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', `${field.label || 'Colour'}: ready colours`);
+    const mark = () => row.querySelectorAll('button').forEach(button => {
+        const on = button.dataset.color.toLowerCase() === String(input.value || '').toLowerCase();
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        button.style.boxShadow = on ? '0 0 0 2px #fff, 0 0 0 4px var(--bs-primary)' : '0 0 0 1px rgba(0,0,0,.18)';
+    });
+    field.swatches.forEach(color => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.color = String(color);
+        button.title = String(color);
+        button.setAttribute('aria-label', `Colour ${color}`);
+        button.style.cssText = `width:30px;height:30px;border-radius:50%;border:0;padding:0;background:${color};cursor:pointer;`;
+        button.addEventListener('click', () => {
+            input.value = String(color);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            mark();
+        });
+        row.appendChild(button);
+    });
+    input.addEventListener('input', mark);
+    input.addEventListener('change', mark);
+    fragment.appendChild(row);
+    // The record's value may be filled in after drawing.
+    mark();
+    setTimeout(mark, 300);
 }
 
 function isSpacerField(field = {}) {

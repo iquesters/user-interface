@@ -5,8 +5,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const isMobile = () => window.innerWidth < 992;
 
+    // Pages without the app's sidebar (sign-in, legal pages): nothing to set up.
     if (!sidebar) {
-        console.error('Sidebar not found');
         return;
     }
 
