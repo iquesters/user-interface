@@ -4606,8 +4606,13 @@ function renderFormStepsReview(state, reviewIndex) {
                 dt.textContent = field.label || field.id;
                 const dd = document.createElement('dd');
                 dd.className = 'col-sm-8 mb-1 text-break';
-                if (shown instanceof Node) {
-                    dd.appendChild(shown);
+                // A repeater: a line for each row (each as text, never as HTML).
+                if (Array.isArray(shown)) {
+                    shown.forEach((text) => {
+                        const line = document.createElement('div');
+                        line.textContent = text;
+                        dd.appendChild(line);
+                    });
                 } else {
                     dd.textContent = shown;
                 }
@@ -4643,7 +4648,7 @@ function formStepsFieldsBySection(formMeta) {
     return map;
 }
 
-/** What a field holds, as the person reads it; null: leave it out (hidden or empty). */
+/** What a field holds, as the person reads it (a repeater: a line per row); null: leave it out (hidden or empty). */
 function formStepsDisplayValue(formElement, field) {
     const name = CSS.escape(field.id);
     const scope = formElement;
@@ -4661,16 +4666,7 @@ function formStepsDisplayValue(formElement, field) {
         }
         const lines = [...container.querySelectorAll('.lab-repeater-row')]
             .map((row) => formStepsRowText(row, field)).filter(Boolean);
-        if (!lines.length) {
-            return null;
-        }
-        const list = document.createElement('div');
-        lines.forEach((text) => {
-            const line = document.createElement('div');
-            line.textContent = text;
-            list.appendChild(line);
-        });
-        return list;
+        return lines.length ? lines : null;
     }
 
     const controls = [...scope.querySelectorAll(`[name="${name}"], [name="${name}[]"]`)]

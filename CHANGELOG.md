@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (review of #74, 16 Dec)
+- **A form in steps' review lists a repeater's rows as text lines** (each set as text, never as HTML), instead of a ready-made element, which CodeQL read as page text turned into HTML. Looks the same. Rebuild the bundle.
+
 ### Added (15 Dec)
 - **Live preview field**: `"type": "preview"` with a `url` shows what the form will make, drawn by the server as it is filled in (the form's values POSTed as JSON a moment after each change; the answer's `data.html` shown). Not in view mode, never submitted. Used by the event module's venue form for its seat plan.
 - **An option that fills other fields in**: a select option's `"fill": {"<field id>": value}` sets those fields when picked (a repeater gets those rows), asking first when something is already typed there. Used for a venue's *Start from* layouts.
