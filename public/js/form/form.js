@@ -1219,6 +1219,9 @@ async function renderFormForModal(formElement, formMeta) {
             field._renderIndex = index;
             field._domId = buildFieldDomId(formMeta, field, index);
             field.value = withFieldDefault(field, resolveFieldValue(field.id, formData, entityData), formMeta);
+            if (field.type === 'file' && field.currentImage) {
+                field._currentImageUrl = resolveFieldValue(field.currentImage, formData, entityData);
+            }
             if (isSectionField(field)) {
                 target = renderFormSection(field, formElement);
                 return;

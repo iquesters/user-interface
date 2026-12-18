@@ -2617,6 +2617,9 @@ async function setupFormBlock(formCol, formMeta) {
                 field._domId = buildFieldDomId(formMeta, field, index);
                 field._resolvedSize = resolveFieldSizeConfig(field, formMeta);
                 field.value = withFieldDefault(field, resolveFieldValue(field.id, formData, entityData), formMeta);
+                if (field.type === 'file' && field.currentImage) {
+                    field._currentImageUrl = resolveFieldValue(field.currentImage, formData, entityData);
+                }
                 if (isSectionField(field)) {
                     target = renderFormSection(field, form);
                     return;
@@ -2790,6 +2793,10 @@ async function addField(field, addTo,formMeta) {
             textarea.setAttribute('rows', field.rows);
         }
         formContainer.appendChild(textarea);
+        // "showCount" (opt-in): typing stops at maxLength, with "120 / 5000" under the box.
+        if (field.showCount && field.maxLength) {
+            attachCharCount(textarea, field, formContainer);
+        }
 
         // ✅ ERROR HANDLING: Same for both structures
         if (window.formErrors && window.formErrors[field.id]) {
@@ -2898,6 +2905,17 @@ async function addField(field, addTo,formMeta) {
             attachImageCrop(input, field, fragment);
         }
 
+        // "showCount" (opt-in, with maxLength): "12 / 150" under the box.
+        if (field.showCount && field.maxLength && typeof input.value === 'string' && field.type !== 'file') {
+            attachCharCount(input, field, formContainer);
+        }
+
+        // "currentImage": "logo_url" (a file field, opt-in): the picture saved now (that key
+        // of the form's data) shown under the input; a newly chosen picture shows instead.
+        if (field.type === 'file' && field.currentImage) {
+            attachCurrentImage(input, field, fragment);
+        }
+
         // ✅ Password fields get a show/hide toggle, matching the classic
         // auth forms. The click handling itself is a shared, delegated
         // listener (see layouts/common/script.blade.php) that looks for
@@ -2937,6 +2955,77 @@ async function addField(field, addTo,formMeta) {
 }
 
 /** A colour field's ready colours: round buttons under it, the chosen one ringed. */
+/**
+ * "showCount" with "maxLength" on a text box or textarea: no more than maxLength characters
+ * can be typed or pasted, and "120 / 5000" under it says how many are used (red at the limit).
+ */
+function attachCharCount(control, field, container) {
+    const max = Number(field.maxLength);
+    if (!(max > 0)) {
+        return;
+    }
+    control.maxLength = max;
+    const count = document.createElement('div');
+    count.className = 'lab-char-count form-text text-end small';
+    count.setAttribute('aria-live', 'polite');
+    const update = () => {
+        const used = (control.value || '').length;
+        count.textContent = `${used.toLocaleString()} / ${max.toLocaleString()}`;
+        count.classList.toggle('text-danger', used >= max);
+        count.classList.toggle('text-body-secondary', used < max);
+    };
+    control.addEventListener('input', update);
+    // Filled in after it was drawn (edit mode): count once the value is there.
+    setTimeout(update, 0);
+    update();
+    container.appendChild(count);
+}
+
+/**
+ * "currentImage" on a file field: under the input, the picture saved now (field._currentImageUrl,
+ * from the form's data) with "Current"; choosing a file shows it instead ("New, saved with the
+ * form"); nothing saved and nothing chosen: nothing shown. "currentImageShape": "wide" for a banner.
+ */
+function attachCurrentImage(input, field, fragment) {
+    const saved = typeof field._currentImageUrl === 'string' && field._currentImageUrl !== '' ? field._currentImageUrl : null;
+    const wide = field.currentImageShape === 'wide';
+    const box = document.createElement('div');
+    box.className = 'lab-current-image d-flex align-items-center gap-3 mt-2';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.className = 'rounded border bg-white';
+    img.style.cssText = wide ? 'width: 240px; max-width: 100%; aspect-ratio: 16 / 5; object-fit: cover;' : 'width: 72px; height: 72px; object-fit: contain;';
+    const note = document.createElement('span');
+    note.className = 'small text-body-secondary';
+    box.append(img, note);
+
+    let chosenUrl = null;
+    const show = () => {
+        const file = input.__croppedFile || (input.files && input.files[0]) || null;
+        if (chosenUrl) {
+            URL.revokeObjectURL(chosenUrl);
+            chosenUrl = null;
+        }
+        if (file && /^image\//.test(file.type || '')) {
+            chosenUrl = URL.createObjectURL(file);
+            img.src = chosenUrl;
+            note.textContent = 'New, saved with the form';
+            box.classList.remove('d-none');
+        } else if (saved) {
+            img.src = saved;
+            note.textContent = 'Current';
+            box.classList.remove('d-none');
+        } else {
+            box.classList.add('d-none');
+        }
+    };
+    // A picture that can't load (removed meanwhile) isn't shown broken.
+    img.addEventListener('error', () => box.classList.add('d-none'));
+    input.addEventListener('change', show);
+    show();
+    fragment.appendChild(box);
+}
+
 function attachColorSwatches(input, field, fragment) {
     input.classList.add('form-control-color');
     const row = document.createElement('div');
@@ -6173,6 +6262,9 @@ async function renderFormForModal(formElement, formMeta) {
             field._renderIndex = index;
             field._domId = buildFieldDomId(formMeta, field, index);
             field.value = withFieldDefault(field, resolveFieldValue(field.id, formData, entityData), formMeta);
+            if (field.type === 'file' && field.currentImage) {
+                field._currentImageUrl = resolveFieldValue(field.currentImage, formData, entityData);
+            }
             if (isSectionField(field)) {
                 target = renderFormSection(field, formElement);
                 return;

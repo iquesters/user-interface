@@ -6,6 +6,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Added (16-17 Dec, opt-in schema keys)
+- `"showCount": true` with `maxLength` on a text box or textarea: typing stops at the limit and *120 / 5000* under it counts the characters.
+- `"currentImage": "logo_url"` on a file field: the picture saved now shows under the upload box (*Current*), and a chosen one instead (*New, saved with the form*); `"currentImageShape": "wide"` for a banner. Rebuilt `public/dist/userinterface.js`.
 - `modes.view.editUrl` on a record's form (the generic table's record): **Edit** opens that page ("{uid}": the record) instead of turning the form to edit in place.
 - `"swatches": ["#9955BB", …]` on a colour field: ready colours to click under the picker.
 - `"optionsFrom": {"url", "with": {"venue": "venue_id"}}` on a repeater's select: the address carries those form fields' values, and the options load again when they change (e.g. a pass's seats from the event's chosen venue).

@@ -93,6 +93,8 @@ It returns `{"success": true, "data": {...}}`; field values are read from `data`
 | `"display": "badge"` | View mode shows the value (or each item of a list) as a neutral badge, e.g. roles. |
 | `"type": "image"` | View mode shows the value (a URL) as a square picture (`maxWidth`, `aspectRatio`). |
 | `"type": "file", "crop": {"aspectRatio": 1, "maxSize": 1024}` | After choosing an image, a crop box (drag to move, corner to resize, mouse and touch) picks the area; the cropped image (PNG, at most `maxSize` px wide) is submitted instead of the original. Still validate and resize on the server. |
+| `"maxLength": 5000, "showCount": true` | A text box or textarea: no more than `maxLength` characters can be typed or pasted, and *120 / 5000* under it counts them (red at the limit). Without `showCount` a textarea isn't stopped at `maxLength` (the server checks it). |
+| `"type": "file", "currentImage": "logo_url"` | Edit mode: under the upload box, the picture saved now (the URL in that key of the form's data) with *Current*; a chosen picture shows instead (*New, saved with the form*). Nothing saved and nothing chosen: nothing shown. `"currentImageShape": "wide"` for a banner (16:5). |
 | `"actions": [{"label", "icon", "form", "title", "submitLabel", "danger"}]` | View mode buttons that open another form schema in a modal (on an image: a camera menu over the picture). |
 
 View mode renders a details grid: small muted label above the value, no divider lines.
