@@ -239,16 +239,44 @@ async function addField(field, addTo,formMeta) {
 
         // ✅ Add helper text below checkbox or group
         
+        // Opt-in per schema: "layout": "row" puts the label and its help on the left and the
+        // options on the right, lined up from row to row (e.g. each message and its channels).
+        const asRow = Array.isArray(field.options) && field.layout === 'row';
         if (Array.isArray(field.options)) {
-            if (field.label) {
-            fragment.appendChild(createLabel(field.label, null, [STYLE_CLASS.FORM_LABEL], Boolean(field.required)));
+            const text = asRow ? document.createElement(HTML_TAG.DIV) : fragment;
+            const options = asRow ? document.createElement(HTML_TAG.DIV) : fragment;
+            if (asRow) {
+                fragment.classList.add('lab-check-row');
+                text.className = 'lab-check-row-text';
+                options.className = 'lab-check-row-options';
             }
-            field.options.forEach(opt => fragment.appendChild(createOptionInput(field, opt, INPUT_TYPE.CHECKBOX)));
+            if (field.label) {
+                text.appendChild(createLabel(field.label, null, asRow ? [STYLE_CLASS.FORM_LABEL, 'mb-0'] : [STYLE_CLASS.FORM_LABEL], Boolean(field.required)));
+            }
+            if (asRow) {
+                createHelperText(field, text);
+            }
+            field.options.forEach(opt => {
+                const option = createOptionInput(field, opt, INPUT_TYPE.CHECKBOX);
+                // Opt-in per schema: "inline": true puts the options on one row (e.g. Email,
+                // WhatsApp, Mobile); "switches": true draws them as on/off switches.
+                if (field.inline === true && !asRow) option.classList.add('form-check-inline');
+                if (field.switches === true) {
+                    option.classList.add('form-switch');
+                    option.querySelector('input')?.setAttribute('role', 'switch');
+                }
+                options.appendChild(option);
+            });
+            if (asRow) {
+                fragment.append(text, options);
+            }
         } else {
             const div = createOptionInput(field, { value: 1, label: field.label }, INPUT_TYPE.CHECKBOX);
             fragment.appendChild(div);
         }
-        createHelperText(field, fragment);
+        if (!asRow) {
+            createHelperText(field, fragment);
+        }
         
     }
 
@@ -1272,6 +1300,13 @@ function createOptionInput(field, opt, type) {
         div.classList.add('opacity-75');
     }
     const label = createLabel(opt.label || opt.text, input.id, [STYLE_CLASS.FORM_CHECK_LABEL], single && Boolean(field.required));
+    // A small pill after the option's label: {"badge": "Recommended"}.
+    if (opt.badge) {
+        const badge = document.createElement('span');
+        badge.className = 'badge rounded-pill text-bg-success bg-opacity-75 ms-1 fw-semibold lab-option-badge';
+        badge.textContent = String(opt.badge);
+        label.appendChild(badge);
+    }
     div.append(input, label);
     // A line under the option: {"hint": "Days, sessions, rooms"}.
     if (opt.hint) {

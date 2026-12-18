@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (18 Dec)
+- **Checkbox groups: `inline`, `switches` and `layout: "row"`, and an option's `badge`** (opt-in schema keys, 18 Dec): the options on one row; drawn as on/off switches (`role="switch"`, keeping their pill shape); the label and help on the left with the options in columns on the right; a small pill after an option's label (e.g. *Recommended*). Other forms are unchanged.
+
 ### Added (16-17 Dec, opt-in schema keys)
 - `"showCount": true` with `maxLength` on a text box or textarea: typing stops at the limit and *120 / 5000* under it counts the characters.
 - `"currentImage": "logo_url"` on a file field: the picture saved now shows under the upload box (*Current*), and a chosen one instead (*New, saved with the form*); `"currentImageShape": "wide"` for a banner. Rebuilt `public/dist/userinterface.js`.

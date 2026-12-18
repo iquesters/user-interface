@@ -127,6 +127,7 @@ Set on the schema to show one step at a time, with a numbered row of steps at th
 - **Creating**: steps open one after another, and what was typed is kept on this browser until it is saved ("Continued where you left off", with **Start over**), each signed-in person's apart; files and repeater rows are not kept. **Editing** a record: every step is open, click any. **View** mode is not in steps.
 - The step shown is in the address (`?step=tickets`), so a reload stays there.
 - Checkbox and radio options may take `"hint"` (a line under the option) and `"disabled": true` (shown, can't be chosen; e.g. a feature not built yet).
+- A checkbox group (`"type": "checkbox"` with `options`) may take `"inline": true` (its options on one row, as radios already can), `"switches": true` (each option drawn as an on/off switch, `role="switch"`) and `"layout": "row"` (the label and its help on the left, the options on the right in columns that line up from row to row, a line between rows). An option may take `"badge"`: a small pill after its label (e.g. *Recommended*). All are off unless the schema asks, e.g. the notifications module's channels per message (Email, WhatsApp, Mobile).
 - **Click a step to go to it.** One further on opens when nothing is missing in the steps on the way; otherwise the first of them opens and is marked in red, *Something is missing*.
 - In a window (e.g. a list's Create button) the form is in steps too; Back and Next sit beside the window's Save.
 
