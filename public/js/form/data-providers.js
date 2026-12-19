@@ -87,6 +87,11 @@ async function loadRemoteFieldOptions(formMeta, entityUid = null) {
             const url = entityUid ? field.optionsFrom.url.replace('{uid}', encodeURIComponent(entityUid)) : field.optionsFrom.url;
             const options = await fetchSessionJsonData(url);
             field.options = Array.isArray(options) ? options : [];
+            // "pickOnly": true: with one choice only (e.g. the one organisation you run), it starts picked.
+            const real = field.options.filter(option => String(option?.value ?? '') !== '');
+            if (field.optionsFrom.pickOnly === true && real.length === 1 && field.default === undefined) {
+                field.default = real[0].value;
+            }
             // "empty": a first option for "nothing picked" (selects).
             if (typeof field.optionsFrom.empty === 'string') {
                 field.options.unshift({ value: '', label: field.optionsFrom.empty });

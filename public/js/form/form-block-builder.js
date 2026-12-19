@@ -17,7 +17,8 @@ async function setupFormBlock(formCol, formMeta) {
         // }
         formCol.appendChild(fragment)
 
-        const form = document.getElementById(formMeta.id)
+        // The form being set up; by id only for a caller that gave no element.
+        const form = formMeta.formElement || document.getElementById(formMeta.id)
         wrapElement(form, fragment)
 
         // add formId hidden field
@@ -92,6 +93,9 @@ async function setupFormBlock(formCol, formMeta) {
                 field._domId = buildFieldDomId(formMeta, field, index);
                 field._resolvedSize = resolveFieldSizeConfig(field, formMeta);
                 field.value = withFieldDefault(field, resolveFieldValue(field.id, formData, entityData), formMeta);
+                if (field.type === 'file' && field.currentImage) {
+                    field._currentImageUrl = resolveFieldValue(field.currentImage, formData, entityData);
+                }
                 if (isSectionField(field)) {
                     target = renderFormSection(field, form);
                     return;
@@ -123,6 +127,14 @@ async function setupFormBlock(formCol, formMeta) {
 async function addField(field, addTo,formMeta) {
     if (isSpacerField(field)) {
         renderFormSpacer(field, addTo);
+        return;
+    }
+
+    // "type": "preview": what the form will make, drawn by the server while it is filled in.
+    if (isPreviewField(field)) {
+        if (!(typeof isFormReadOnly === 'function' && isFormReadOnly(formMeta))) {
+            renderPreviewField(field, addTo);
+        }
         return;
     }
 
@@ -200,6 +212,11 @@ async function addField(field, addTo,formMeta) {
         const select = createSelectInput(field);
         fragment.appendChild(select);
 
+        // Options with "fill": picking one fills other fields in (e.g. "Start from: Theatre" draws its zones).
+        if (Array.isArray(field.options) && field.options.some(opt => opt?.fill && typeof opt.fill === 'object')) {
+            select.addEventListener('change', () => applyOptionFill(select, field));
+        }
+
         // Apply select Frontend validation
         // applySelectValidation(field, select);
 
@@ -222,16 +239,44 @@ async function addField(field, addTo,formMeta) {
 
         // ✅ Add helper text below checkbox or group
         
+        // Opt-in per schema: "layout": "row" puts the label and its help on the left and the
+        // options on the right, lined up from row to row (e.g. each message and its channels).
+        const asRow = Array.isArray(field.options) && field.layout === 'row';
         if (Array.isArray(field.options)) {
-            if (field.label) {
-            fragment.appendChild(createLabel(field.label, null, [STYLE_CLASS.FORM_LABEL], Boolean(field.required)));
+            const text = asRow ? document.createElement(HTML_TAG.DIV) : fragment;
+            const options = asRow ? document.createElement(HTML_TAG.DIV) : fragment;
+            if (asRow) {
+                fragment.classList.add('lab-check-row');
+                text.className = 'lab-check-row-text';
+                options.className = 'lab-check-row-options';
             }
-            field.options.forEach(opt => fragment.appendChild(createOptionInput(field, opt, INPUT_TYPE.CHECKBOX)));
+            if (field.label) {
+                text.appendChild(createLabel(field.label, null, asRow ? [STYLE_CLASS.FORM_LABEL, 'mb-0'] : [STYLE_CLASS.FORM_LABEL], Boolean(field.required)));
+            }
+            if (asRow) {
+                createHelperText(field, text);
+            }
+            field.options.forEach(opt => {
+                const option = createOptionInput(field, opt, INPUT_TYPE.CHECKBOX);
+                // Opt-in per schema: "inline": true puts the options on one row (e.g. Email,
+                // WhatsApp, Mobile); "switches": true draws them as on/off switches.
+                if (field.inline === true && !asRow) option.classList.add('form-check-inline');
+                if (field.switches === true) {
+                    option.classList.add('form-switch');
+                    option.querySelector('input')?.setAttribute('role', 'switch');
+                }
+                options.appendChild(option);
+            });
+            if (asRow) {
+                fragment.append(text, options);
+            }
         } else {
             const div = createOptionInput(field, { value: 1, label: field.label }, INPUT_TYPE.CHECKBOX);
             fragment.appendChild(div);
         }
-        createHelperText(field, fragment);
+        if (!asRow) {
+            createHelperText(field, fragment);
+        }
         
     }
 
@@ -252,6 +297,10 @@ async function addField(field, addTo,formMeta) {
             textarea.setAttribute('rows', field.rows);
         }
         formContainer.appendChild(textarea);
+        // "showCount" (opt-in): typing stops at maxLength, with "120 / 5000" under the box.
+        if (field.showCount && field.maxLength) {
+            attachCharCount(textarea, field, formContainer);
+        }
 
         // ✅ ERROR HANDLING: Same for both structures
         if (window.formErrors && window.formErrors[field.id]) {
@@ -349,9 +398,26 @@ async function addField(field, addTo,formMeta) {
         }
         fragment.appendChild(formContainer);
 
+        // "swatches": ["#9955BB", …] (a colour field, opt-in): one click picks a ready colour;
+        // the picker beside them stays for any other.
+        if (field.type === 'color' && Array.isArray(field.swatches) && field.swatches.length > 0) {
+            attachColorSwatches(input, field, fragment);
+        }
+
         // "crop": choose the area of an image before it is uploaded.
         if (field.type === 'file' && field.crop && typeof attachImageCrop === 'function') {
             attachImageCrop(input, field, fragment);
+        }
+
+        // "showCount" (opt-in, with maxLength): "12 / 150" under the box.
+        if (field.showCount && field.maxLength && typeof input.value === 'string' && field.type !== 'file') {
+            attachCharCount(input, field, formContainer);
+        }
+
+        // "currentImage": "logo_url" (a file field, opt-in): the picture saved now (that key
+        // of the form's data) shown under the input; a newly chosen picture shows instead.
+        if (field.type === 'file' && field.currentImage) {
+            attachCurrentImage(input, field, fragment);
         }
 
         // ✅ Password fields get a show/hide toggle, matching the classic
@@ -392,6 +458,112 @@ async function addField(field, addTo,formMeta) {
 
 }
 
+/** A colour field's ready colours: round buttons under it, the chosen one ringed. */
+/**
+ * "showCount" with "maxLength" on a text box or textarea: no more than maxLength characters
+ * can be typed or pasted, and "120 / 5000" under it says how many are used (red at the limit).
+ */
+function attachCharCount(control, field, container) {
+    const max = Number(field.maxLength);
+    if (!(max > 0)) {
+        return;
+    }
+    control.maxLength = max;
+    const count = document.createElement('div');
+    count.className = 'lab-char-count form-text text-end small';
+    count.setAttribute('aria-live', 'polite');
+    const update = () => {
+        const used = (control.value || '').length;
+        count.textContent = `${used.toLocaleString()} / ${max.toLocaleString()}`;
+        count.classList.toggle('text-danger', used >= max);
+        count.classList.toggle('text-body-secondary', used < max);
+    };
+    control.addEventListener('input', update);
+    // Filled in after it was drawn (edit mode): count once the value is there.
+    setTimeout(update, 0);
+    update();
+    container.appendChild(count);
+}
+
+/**
+ * "currentImage" on a file field: under the input, the picture saved now (field._currentImageUrl,
+ * from the form's data) with "Current"; choosing a file shows it instead ("New, saved with the
+ * form"); nothing saved and nothing chosen: nothing shown. "currentImageShape": "wide" for a banner.
+ */
+function attachCurrentImage(input, field, fragment) {
+    const saved = typeof field._currentImageUrl === 'string' && field._currentImageUrl !== '' ? field._currentImageUrl : null;
+    const wide = field.currentImageShape === 'wide';
+    const box = document.createElement('div');
+    box.className = 'lab-current-image d-flex align-items-center gap-3 mt-2';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.className = 'rounded border bg-white';
+    img.style.cssText = wide ? 'width: 240px; max-width: 100%; aspect-ratio: 16 / 5; object-fit: cover;' : 'width: 72px; height: 72px; object-fit: contain;';
+    const note = document.createElement('span');
+    note.className = 'small text-body-secondary';
+    box.append(img, note);
+
+    let chosenUrl = null;
+    const show = () => {
+        const file = input.__croppedFile || (input.files && input.files[0]) || null;
+        if (chosenUrl) {
+            URL.revokeObjectURL(chosenUrl);
+            chosenUrl = null;
+        }
+        if (file && /^image\//.test(file.type || '')) {
+            chosenUrl = URL.createObjectURL(file);
+            img.src = chosenUrl;
+            note.textContent = 'New, saved with the form';
+            box.classList.remove('d-none');
+        } else if (saved) {
+            img.src = saved;
+            note.textContent = 'Current';
+            box.classList.remove('d-none');
+        } else {
+            box.classList.add('d-none');
+        }
+    };
+    // A picture that can't load (removed meanwhile) isn't shown broken.
+    img.addEventListener('error', () => box.classList.add('d-none'));
+    input.addEventListener('change', show);
+    show();
+    fragment.appendChild(box);
+}
+
+function attachColorSwatches(input, field, fragment) {
+    input.classList.add('form-control-color');
+    const row = document.createElement('div');
+    row.className = 'd-flex flex-wrap align-items-center gap-2 mt-2 lab-color-swatches';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', `${field.label || 'Colour'}: ready colours`);
+    const mark = () => row.querySelectorAll('button').forEach(button => {
+        const on = button.dataset.color.toLowerCase() === String(input.value || '').toLowerCase();
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        button.style.boxShadow = on ? '0 0 0 2px #fff, 0 0 0 4px var(--bs-primary)' : '0 0 0 1px rgba(0,0,0,.18)';
+    });
+    field.swatches.forEach(color => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.color = String(color);
+        button.title = String(color);
+        button.setAttribute('aria-label', `Colour ${color}`);
+        button.style.cssText = `width:30px;height:30px;border-radius:50%;border:0;padding:0;background:${color};cursor:pointer;`;
+        button.addEventListener('click', () => {
+            input.value = String(color);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            mark();
+        });
+        row.appendChild(button);
+    });
+    input.addEventListener('input', mark);
+    input.addEventListener('change', mark);
+    fragment.appendChild(row);
+    // The record's value may be filled in after drawing.
+    mark();
+    setTimeout(mark, 300);
+}
+
 function isSpacerField(field = {}) {
     return field?.type === INPUT_TYPE.SPACER || field?.type === CONSTANT.FORM_LAYOUT_SPACER_TYPE;
 }
@@ -399,6 +571,7 @@ function isSpacerField(field = {}) {
 /**
  * A section starts a group of fields: {"id": "when", "type": "section",
  * "label": "When and where", "description": "Date, time and venue"}.
+ * "highlight": true makes it stand out (a tinted panel with a heart), e.g. a donation.
  * It carries no value (like a spacer).
  */
 function isSectionField(field = {}) {
@@ -407,7 +580,95 @@ function isSectionField(field = {}) {
 
 /** Fields that only shape the layout: never submitted, never validated. */
 function isLayoutField(field = {}) {
-    return isSpacerField(field) || isSectionField(field);
+    return isSpacerField(field) || isSectionField(field) || isPreviewField(field);
+}
+
+function isPreviewField(field = {}) {
+    return field?.type === 'preview';
+}
+
+/**
+ * "type": "preview", "url": "/…/preview": a live picture of what the form will
+ * make (e.g. a venue's seat plan). Shown while filling in (not in view mode):
+ * the form's values are POSTed (JSON) to "url" ("{uid}": the form's record) a
+ * moment after each change, and the answer's data.html is shown. Nothing is
+ * saved; a preview that fails says so quietly and saving still works.
+ */
+function renderPreviewField(field, addTo) {
+    const fragment = createFieldFragment(field, addTo);
+    const box = document.createElement('div');
+    box.className = 'lab-form-preview mb-1';
+    if (field.label) {
+        const label = document.createElement('div');
+        label.className = 'form-label mb-1 d-flex align-items-center gap-2';
+        const text = document.createElement('span');
+        text.textContent = field.label;
+        const status = document.createElement('span');
+        status.className = 'small text-body-secondary fw-normal';
+        status.dataset.previewStatus = '';
+        label.append(text, status);
+        box.appendChild(label);
+    }
+    const body = document.createElement('div');
+    body.className = 'lab-form-preview-body border rounded p-2';
+    body.style.minHeight = '4rem';
+    body.style.overflowX = 'auto';
+    body.innerHTML = '<p class="text-body-secondary small mb-0">Drawing…</p>';
+    box.appendChild(body);
+    fragment.appendChild(box);
+    if (typeof createHelperText === 'function' && field.helperText) {
+        createHelperText(field, fragment);
+    }
+
+    let tries = 0;
+    const wire = () => {
+        // On the page and with its schema (set once its fields are drawn).
+        const form = box.closest('form');
+        if (!form || !form.__formMeta) {
+            if (++tries < 100) setTimeout(wire, 50);
+            return;
+        }
+        let timer = null;
+        let seq = 0;
+        const status = box.querySelector('[data-preview-status]');
+        const refresh = async () => {
+            if (!box.isConnected || !form.__formMeta) {
+                return;
+            }
+            const n = ++seq;
+            if (status) status.textContent = 'Updating…';
+            try {
+                const url = String(field.url || '').replace('{uid}', encodeURIComponent(form.dataset.entityUid || ''));
+                const token = form.querySelector('input[name="_token"]')?.value
+                    || document.querySelector('meta[name="csrf-token"]')?.content || '';
+                const response = await fetch(url, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': token },
+                    body: JSON.stringify(serializeDynamicFormPayload(form, form.__formMeta)),
+                });
+                const json = await response.json();
+                if (n !== seq) return;
+                body.innerHTML = response.ok && typeof json?.data?.html === 'string'
+                    ? json.data.html
+                    : '<p class="text-body-secondary small mb-0">Nothing to show yet.</p>';
+                if (status) status.textContent = '';
+            } catch (e) {
+                if (n !== seq) return;
+                if (status) status.textContent = 'Could not update it (saving still works).';
+            }
+        };
+        const later = (event) => {
+            // Changes inside the preview itself (none expected) don't redraw it.
+            if (box.contains(event.target)) return;
+            clearTimeout(timer);
+            timer = setTimeout(refresh, 600);
+        };
+        form.addEventListener('input', later);
+        form.addEventListener('change', later);
+        refresh();
+    };
+    setTimeout(wire, 0);
 }
 
 /**
@@ -421,6 +682,8 @@ function renderFormSection(field, addTo) {
     section.dataset.layoutType = 'section';
     // Found by its schema id (e.g. a page fills the "summary" section): [data-section-id="summary"].
     section.dataset.sectionId = field.id;
+    // "highlight": true — a section to notice (e.g. an optional donation): a tinted panel.
+    if (field.highlight) section.classList.add('lab-form-section-highlight');
 
     const header = document.createElement(HTML_TAG.DIV);
     header.className = 'lab-form-section-header';
@@ -657,9 +920,55 @@ function getReadOnlyFieldDisplayValue(field) {
         return '—';
     }
 
+    // A date or a date and time reads as one ("23 Jan 2027, 6:30 pm"), not as typed ("2027-01-23T18:30").
+    if (field.type === 'datetime-local' || field.type === 'date') {
+        const text = String(value);
+        const date = new Date(field.type === 'date' ? `${text.slice(0, 10)}T00:00` : text);
+        if (/^\d{4}-\d{2}-\d{2}/.test(text) && !Number.isNaN(date.getTime())) {
+            return field.type === 'date'
+                ? date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+                : date.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+        }
+    }
+
     return value;
 }
 
+
+/**
+ * A select option's "fill": {"<field id>": value, …}: picking it fills those
+ * fields in (a repeater gets those rows). When they already hold something,
+ * the person is asked first.
+ */
+function applyOptionFill(select, field) {
+    const option = (field.options || []).find(opt => String(opt?.value ?? '') === String(select.value));
+    const form = select.closest('form');
+    if (!option?.fill || typeof option.fill !== 'object' || !form) {
+        return;
+    }
+    const fields = Array.isArray(form.__formMeta?.fields) ? form.__formMeta.fields : [];
+    const targets = Object.keys(option.fill).map(id => fields.find(f => f?.id === id)).filter(Boolean);
+    const isRepeater = target => typeof isRepeaterField === 'function' && isRepeaterField(target);
+    const controlOf = target => form.querySelector(`[name="${CSS.escape(target.id)}"]`);
+    const hasInput = targets.some(target => (isRepeater(target)
+        ? repeaterHasInput(form, target)
+        : String(controlOf(target)?.value || '').trim() !== ''));
+    if (hasInput && !window.confirm(`Replace what you have filled in with "${option.label || option.value}"?`)) {
+        return;
+    }
+    targets.forEach(target => {
+        const value = option.fill[target.id];
+        if (isRepeater(target)) {
+            setRepeaterRows(form, target, value);
+            return;
+        }
+        const control = controlOf(target);
+        if (control) {
+            control.value = value ?? '';
+            control.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
+}
 
 function addFieldSize(field, elementToSize) {
     let sizeClasses = [];
@@ -911,6 +1220,11 @@ function createOptionButton(field, opt) {
     if (field.required) {
         input.required = true;
     }
+    // As the other options: {"disabled": true} can't be chosen, {"hint": "…"} is a line under it.
+    if (opt.disabled === true) {
+        input.disabled = true;
+        input.checked = false;
+    }
 
     const label = document.createElement('label');
     label.htmlFor = input.id;
@@ -924,6 +1238,12 @@ function createOptionButton(field, opt) {
     }
 
     wrap.append(input, label);
+    if (opt.hint) {
+        const hint = document.createElement('div');
+        hint.className = 'form-text mt-0 text-center';
+        hint.textContent = String(opt.hint);
+        wrap.appendChild(hint);
+    }
     return wrap;
 }
 
@@ -974,8 +1294,27 @@ function createOptionInput(field, opt, type) {
     if ((single || type === INPUT_TYPE.RADIO) && field.required) {
         input.required = true;
     }
+    // An option that can't be chosen yet (e.g. a feature not built): {"disabled": true}.
+    if (opt.disabled === true) {
+        input.disabled = true;
+        div.classList.add('opacity-75');
+    }
     const label = createLabel(opt.label || opt.text, input.id, [STYLE_CLASS.FORM_CHECK_LABEL], single && Boolean(field.required));
+    // A small pill after the option's label: {"badge": "Recommended"}.
+    if (opt.badge) {
+        const badge = document.createElement('span');
+        badge.className = 'badge rounded-pill text-bg-success bg-opacity-75 ms-1 fw-semibold lab-option-badge';
+        badge.textContent = String(opt.badge);
+        label.appendChild(badge);
+    }
     div.append(input, label);
+    // A line under the option: {"hint": "Days, sessions, rooms"}.
+    if (opt.hint) {
+        const hint = document.createElement('div');
+        hint.className = 'form-text mt-0';
+        hint.textContent = String(opt.hint);
+        div.appendChild(hint);
+    }
 
     // "links": [{"label": "Terms", "url": "/terms-conditions"}, …] after a single
     // checkbox's label (e.g. the pages someone agrees to); they open in a new tab.

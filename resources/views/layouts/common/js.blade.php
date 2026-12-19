@@ -107,6 +107,10 @@
      <!-- Initialize Reverb -->
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            // The Reverb client is switched off (public/js/reverb.js is commented out).
+            if (typeof window.ReverbClient === 'undefined') {
+                return;
+            }
             // Initialize Reverb client
             window.reverb = new ReverbClient(window.REVERB_CONFIG);
             

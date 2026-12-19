@@ -3,8 +3,8 @@
 namespace Iquesters\UserInterface\Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Iquesters\UserInterface\Tests\TestCase;
+use Iquesters\Foundation\Support\Uid;
 
 /** While a form loads: a placeholder of its real shape. */
 class FormSkeletonTest extends TestCase
@@ -12,7 +12,7 @@ class FormSkeletonTest extends TestCase
     private function schema(string $slug, array $fields): void
     {
         DB::table('form_schemas')->insert([
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'slug' => $slug,
             'name' => $slug,
             'description' => '',

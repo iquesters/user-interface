@@ -30,6 +30,17 @@ The endpoint returns `{"success": true, "data": [{"value": "...", "label": "..."
 
 In view mode, a select or radio field shows the option label, not the stored value; a checkbox group shows the labels of the picked options.
 
+**Picked when it's the only choice:** `"optionsFrom": {"url": "…", "pickOnly": true}` starts the field at its only option when the endpoint returns just one (e.g. the one organisation you run). With several, or a `default`, nothing changes.
+
+**An option that fills other fields in:** an option with `"fill": {"<field id>": value, …}` sets those fields when it is picked; a repeater gets the rows given. When they already hold something typed, the person is asked first. For example, a venue's *Start from*:
+
+```json
+{ "id": "start", "type": "select", "showIn": ["create"], "options": [
+  { "value": "", "label": "Nothing: I will add the zones myself" },
+  { "value": "hall", "label": "A hall", "fill": { "zones": [{ "name": "Hall", "kind": "numbered", "rows": "A-L: 16" }] } }
+]}
+```
+
 ## Repeatable group
 
 `"type": "repeater"` edits a list of rows that all have the same fields. Business entity forms use it for a has-many part.
@@ -49,6 +60,18 @@ In view mode, a select or radio field shows the option label, not the stored val
 - **Edit mode:** a card per row with a remove button, and an add button.
 - **View mode:** a small table.
 - **Server errors:** shown under the field, keyed by its `id`.
+
+## Live preview: `"type": "preview"`
+
+A picture of what the form will make, drawn by the server while the form is filled in (e.g. a venue's seat plan as people will see it):
+
+```json
+{ "id": "seat_preview", "type": "preview", "label": "Seat plan", "url": "/events/manage/venues/preview", "size": 12, "showIn": ["create", "edit"] }
+```
+
+- A moment (0.6 s) after each change, the form's values (as they would be submitted) are POSTed as JSON to `url` (`{uid}`: the form's record). The endpoint returns `{"success": true, "data": {"html": "…"}}`, and that HTML is shown. It must save nothing.
+- Not shown in view mode, and not submitted.
+- If the call fails, the preview keeps what it showed and says so quietly; saving still works.
 
 ## Record from the schema's own endpoint
 
@@ -70,6 +93,8 @@ It returns `{"success": true, "data": {...}}`; field values are read from `data`
 | `"display": "badge"` | View mode shows the value (or each item of a list) as a neutral badge, e.g. roles. |
 | `"type": "image"` | View mode shows the value (a URL) as a square picture (`maxWidth`, `aspectRatio`). |
 | `"type": "file", "crop": {"aspectRatio": 1, "maxSize": 1024}` | After choosing an image, a crop box (drag to move, corner to resize, mouse and touch) picks the area; the cropped image (PNG, at most `maxSize` px wide) is submitted instead of the original. Still validate and resize on the server. |
+| `"maxLength": 5000, "showCount": true` | A text box or textarea: no more than `maxLength` characters can be typed or pasted, and *120 / 5000* under it counts them (red at the limit). Without `showCount` a textarea isn't stopped at `maxLength` (the server checks it). |
+| `"type": "file", "currentImage": "logo_url"` | Edit mode: under the upload box, the picture saved now (the URL in that key of the form's data) with *Current*; a chosen picture shows instead (*New, saved with the form*). Nothing saved and nothing chosen: nothing shown. `"currentImageShape": "wide"` for a banner (16:5). |
 | `"actions": [{"label", "icon", "form", "title", "submitLabel", "danger"}]` | View mode buttons that open another form schema in a modal (on an image: a camera menu over the picture). |
 
 View mode renders a details grid: small muted label above the value, no divider lines.
@@ -79,6 +104,49 @@ View mode renders a details grid: small muted label above the value, no divider 
 Set on the schema to size fields by type: one column on phones; from `md` up, short inputs (text, email, tel, select, password…) take half a row and wide content (textarea, file, image, radio and checkbox groups) the full row. A field's own `size` still wins. To end a row early, add a spacer: `{"id": "x_spacer", "type": "spacer", "size": {"xs": 12, "md": 6}}` (spacers are never submitted). Narrow single-column forms (auth pages) keep `"defaultFieldSize": 12`.
 
 For forms that are not entity records, `modes.view.editUrl` shows the Edit icon and links it there (My Profile uses `/settings`).
+
+### Layout: `"layout": "steps"` (a form in steps)
+
+Set on the schema to show one step at a time, with a numbered row of steps at the top (on phones: "Step 2 of 4 · Tickets"), and Back / Next beside Save (`public/js/form/form-steps.js`).
+
+```json
+{"layout": "steps", "submitButtonLabel": "Save", "fields": [
+  {"id": "basics", "type": "section", "label": "Event", "step": "basics", "stepLabel": "Basics"},
+  {"id": "title", "label": "Title", "type": "text", "required": true},
+  {"id": "when", "type": "section", "label": "When and where", "step": "basics"},
+  {"id": "features_section", "type": "section", "label": "Choose features", "step": "features", "stepLabel": "Features"},
+  {"id": "publish", "type": "section", "label": "Review and publish", "review": true},
+  {"id": "status", "label": "Status", "type": "select", "options": []}
+]}
+```
+
+- **Steps are sections.** Each `"type": "section"` is a step; sections with the same `"step"` key share one (its name: `"stepLabel"`, else the first section's `label`). Put every field inside a section.
+- **Next checks only the step shown** (required, min/max, patterns). Save is on the last step; if anything is still wrong there (or the server answers with errors), the form opens the step that holds it.
+- **A step whose sections are all hidden** (a section's `showWhen`) is skipped.
+- **Review**: a section with `"review": true` shows, above its own fields, what the steps before it hold, each with an **Edit** link back to that step.
+- **Creating**: steps open one after another, and what was typed is kept on this browser until it is saved ("Continued where you left off", with **Start over**), each signed-in person's apart; files and repeater rows are not kept. **Editing** a record: every step is open, click any. **View** mode is not in steps.
+- The step shown is in the address (`?step=tickets`), so a reload stays there.
+- Checkbox and radio options may take `"hint"` (a line under the option) and `"disabled": true` (shown, can't be chosen; e.g. a feature not built yet).
+- A checkbox group (`"type": "checkbox"` with `options`) may take `"inline": true` (its options on one row, as radios already can), `"switches": true` (each option drawn as an on/off switch, `role="switch"`) and `"layout": "row"` (the label and its help on the left, the options on the right in columns that line up from row to row, a line between rows). An option may take `"badge"`: a small pill after its label (e.g. *Recommended*). All are off unless the schema asks, e.g. the notifications module's channels per message (Email, WhatsApp, Mobile).
+- **Click a step to go to it.** One further on opens when nothing is missing in the steps on the way; otherwise the first of them opens and is marked in red, *Something is missing*.
+- In a window (e.g. a list's Create button) the form is in steps too; Back and Next sit beside the window's Save.
+
+#### Steps down the side: `"stepsNav": "side"`
+
+A long form whose parts people jump between (an event: basics, seating, tickets…) can show its steps down the left instead of the row at the top: a line joining one node per step, a tick on the steps done, staying in view while the form scrolls. Forms without the key keep the row; where the form is narrower than 600 px (a phone, a small panel) the row comes back.
+
+```json
+{"layout": "steps", "stepsNav": "side", "fields": [
+  {"id": "basics", "type": "section", "label": "Event", "step": "basics", "stepLabel": "Basics"},
+  {"id": "look", "type": "section", "label": "Page look", "step": "look", "optional": true},
+  {"id": "seating", "type": "section", "label": "Seating", "optional": true, "showWhen": {"field": "features", "equals": "venue"}},
+  {"id": "publish", "type": "section", "label": "Review and publish", "stepLabel": "Review", "review": true}
+]}
+```
+
+- `"optional": true` on a section says *Optional* under its step's name, so people see what they can pass by.
+- **Editing** a record, Save is on every step: open the part to change, change it, save.
+- A step shown by a condition (here Seating, while the *Venue and seating* box is ticked) appears and goes as the choice changes. `showWhen` on a group of checkboxes matches when any box ticked is one of `equals`.
 
 ## Tables: split view and Create button
 

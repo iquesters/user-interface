@@ -6,6 +6,14 @@
 --}}
 @php
     $defaultView = $defaultView ?? ($table_schema->schema['default_view_mode'] ?? 'table');
+    // Archive, Delete, Status, Assign… on selected rows: hidden until they work (setting bulk_actions).
+    if (! isset($bulkActions)) {
+        try {
+            $bulkActions = (bool) \Iquesters\Foundation\Support\ConfProvider::from(\Iquesters\Foundation\Enums\Module::USER_INFE)->bulk_actions;
+        } catch (\Throwable $e) {
+            $bulkActions = false;
+        }
+    }
     if (! isset($create)) {
         $create = is_array($table_schema->schema['create'] ?? null) && ! empty($table_schema->schema['create']['form'])
             ? $table_schema->schema['create']
@@ -27,14 +35,18 @@
                 <i class="fas fa-sync-alt"></i>
             </button>
 
+            @if ($bulkActions)
             {{-- Select Hint (Visible when nothing selected) --}}
             <span id="selectHint" class="text-muted small">
                 <i class="fas fa-info-circle me-1"></i>
                 Select any row for bulk actions
             </span>
+            @endif
 
-            {{-- Bulk Actions (Visible when items selected) --}}
+            {{-- Bulk Actions (Visible when items selected). Setting bulk_actions off: the
+                 container stays, empty (bulk-actions.js runs Refresh and Clear from it). --}}
             <div id="bulkActionsContainer" class="d-none">
+                @if ($bulkActions)
                 <div class="btn-group shadow-none gap-1">
                     {{-- Archive --}}
                     <button type="button" 
@@ -190,6 +202,7 @@
                         </ul>
                     </div>
                 </div>
+                @endif
             </div>
         </div>
 

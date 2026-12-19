@@ -36,6 +36,7 @@ There is no `config/userinterface.php` and no `.env` keys; the DB is the only so
 | `error_page_text_color` | `#1f2330` | Those pages' text |
 | `local_time_script` | `true` | Add `public/js/local-time.js` before `</body>` on every web page (each person's own time zone and date format). Off: never |
 | `local_time_exclude` | empty | Addresses it is not added to, comma separated, e.g. `admin/print/*, embed/*`. One page can also opt out with `<meta name="iq-local-time" content="off">` |
+| `bulk_actions` | `false` | The bulk actions on selected list rows (Archive, Delete, Duplicate, Export, Edit, Status, Assign, More). Off until they work: the buttons and the *Select any row for bulk actions* hint are hidden; rows can still be ticked |
 
 ## Error pages
 
