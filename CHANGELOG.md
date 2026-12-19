@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (review of #74, 19 Dec)
+- **A colour on the Review step of a steps form** read "[object HTMLSpanElement]": now a dot of that colour and its code (only a `#rrggbb` value is used as a colour).
+- **The chosen picture under a file field (`currentImage`) is drawn on a canvas**, not loaded from a `blob:` address made from the file (CodeQL js/xss-through-dom). It looks the same: a logo fits its box, a banner fills it. Bundle rebuilt.
+- **Old links (ULIDs) are converted only while this module's uid migration has run**: not before `migrate`, and not after a rollback, when a redirect to the new uid found nothing (foundation `Uid::acceptLegacyFor()` with the migration's name).
+
 ### Added (18 Dec)
 - **Checkbox groups: `inline`, `switches` and `layout: "row"`, and an option's `badge`** (opt-in schema keys, 18 Dec): the options on one row; drawn as on/off switches (`role="switch"`, keeping their pill shape); the label and help on the left with the options in columns on the right; a small pill after an option's label (e.g. *Recommended*). Other forms are unchanged.
 

@@ -57,7 +57,7 @@ class UserInterfaceServiceProvider extends BaseServiceProvider
         parent::boot();
 
         // Form and table schema uids are UUIDv7 now: old links with their ULIDs still work.
-        Uid::acceptLegacyFor('Iquesters\\UserInterface\\Http\\Controllers');
+        Uid::acceptLegacyFor('Iquesters\\UserInterface\\Http\\Controllers', '2026_12_09_000001_user_interface_uids_to_uuid7');
 
         if (class_exists(Breadcrumbs::class)) {
             require __DIR__.'/../routes/breadcrumbs.php';

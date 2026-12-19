@@ -1,6 +1,6 @@
 {
     "file": "dist/userinterface.js",
-    "hash": "abb9402c875b",
+    "hash": "d30a5b024252",
     "sources": [
         "js/00-ui-shared-constants.js",
         "js/api-client.js",

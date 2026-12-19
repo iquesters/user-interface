@@ -559,6 +559,17 @@ function renderFormStepsReview(state, reviewIndex) {
                         line.textContent = text;
                         dd.appendChild(line);
                     });
+                } else if (shown && typeof shown === 'object' && 'color' in shown) {
+                    // A colour: a dot of it (only a #rrggbb value is used as a colour) and its code.
+                    const swatch = document.createElement('span');
+                    swatch.className = 'd-inline-flex align-items-center gap-2';
+                    const dot = document.createElement('span');
+                    dot.style.cssText = 'display:inline-block;width:1rem;height:1rem;border-radius:50%;border:1px solid rgba(0,0,0,.18)';
+                    if (/^#[0-9a-f]{6}$/i.test(shown.color)) {
+                        dot.style.backgroundColor = shown.color;
+                    }
+                    swatch.append(dot, document.createTextNode(shown.color));
+                    dd.appendChild(swatch);
                 } else {
                     dd.textContent = shown;
                 }
@@ -638,12 +649,7 @@ function formStepsDisplayValue(formElement, field) {
         return first.files?.length ? [...first.files].map((f) => f.name).join(', ') : null;
     }
     if (first.type === 'color') {
-        const swatch = document.createElement('span');
-        swatch.className = 'd-inline-flex align-items-center gap-2';
-        const dot = document.createElement('span');
-        dot.style.cssText = `display:inline-block;width:1rem;height:1rem;border-radius:50%;background:${first.value}`;
-        swatch.append(dot, document.createTextNode(first.value));
-        return swatch;
+        return first.value ? { color: String(first.value) } : null; // drawn as a dot by renderFormStepsReview()
     }
     const value = String(first.value || '').trim();
     if (!value) {

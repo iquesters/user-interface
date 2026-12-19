@@ -499,23 +499,54 @@ function attachCurrentImage(input, field, fragment) {
     img.alt = '';
     img.className = 'rounded border bg-white';
     img.style.cssText = wide ? 'width: 240px; max-width: 100%; aspect-ratio: 16 / 5; object-fit: cover;' : 'width: 72px; height: 72px; object-fit: contain;';
+    // The chosen file is drawn here, not loaded by an address made from it (no blob: URL in the page).
+    const chosen = document.createElement('canvas');
+    chosen.className = img.className + ' d-none';
+    chosen.style.cssText = wide ? 'width: 240px; max-width: 100%; aspect-ratio: 16 / 5;' : 'width: 72px; height: 72px;';
+    chosen.setAttribute('role', 'img');
+    chosen.setAttribute('aria-label', 'The chosen picture');
     const note = document.createElement('span');
     note.className = 'small text-body-secondary';
-    box.append(img, note);
+    box.append(img, chosen, note);
 
-    let chosenUrl = null;
-    const show = () => {
-        const file = input.__croppedFile || (input.files && input.files[0]) || null;
-        if (chosenUrl) {
-            URL.revokeObjectURL(chosenUrl);
-            chosenUrl = null;
+    // Like the saved picture: a banner fills its box (cover), a logo fits in it (contain).
+    const draw = bitmap => {
+        const scale = window.devicePixelRatio > 1 ? 2 : 1;
+        chosen.width = (wide ? 240 : 72) * scale;
+        chosen.height = (wide ? 75 : 72) * scale;
+        const ratio = (wide ? Math.max : Math.min)(chosen.width / bitmap.width, chosen.height / bitmap.height);
+        const w = bitmap.width * ratio;
+        const h = bitmap.height * ratio;
+        const context = chosen.getContext('2d');
+        context.clearRect(0, 0, chosen.width, chosen.height);
+        context.drawImage(bitmap, (chosen.width - w) / 2, (chosen.height - h) / 2, w, h);
+        if (typeof bitmap.close === 'function') {
+            bitmap.close();
         }
+    };
+
+    let shown = 0;
+    const show = () => {
+        const turn = ++shown;
+        const file = input.__croppedFile || (input.files && input.files[0]) || null;
         if (file && /^image\//.test(file.type || '')) {
-            chosenUrl = URL.createObjectURL(file);
-            img.src = chosenUrl;
             note.textContent = 'New, saved with the form';
+            img.classList.add('d-none');
+            chosen.classList.add('d-none');
             box.classList.remove('d-none');
+            if (typeof createImageBitmap === 'function') {
+                // A picture the browser can't draw (e.g. SVG in some browsers): the note alone.
+                createImageBitmap(file).then(bitmap => {
+                    if (turn !== shown) {
+                        return;
+                    }
+                    draw(bitmap);
+                    chosen.classList.remove('d-none');
+                }).catch(() => {});
+            }
         } else if (saved) {
+            chosen.classList.add('d-none');
+            img.classList.remove('d-none');
             img.src = saved;
             note.textContent = 'Current';
             box.classList.remove('d-none');
