@@ -10,6 +10,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - **The chosen picture under a file field (`currentImage`) is drawn on a canvas**, not loaded from a `blob:` address made from the file (CodeQL js/xss-through-dom). It looks the same: a logo fits its box, a banner fills it. Bundle rebuilt.
 - **Old links (ULIDs) are converted only while this module's uid migration has run**: not before `migrate`, and not after a rollback, when a redirect to the new uid found nothing (foundation `Uid::acceptLegacyFor()` with the migration's name).
 
+### Added (19 Dec): the phone box (opt-in schema keys)
+- **`"codeField": "phone_code"`** on a mobile: the country code select is drawn inside the mobile's box (*+91 ▾ 98000 00000*), its own box hidden (`public/js/form/contact-field.js`, styles in `7-form-modern.css`). Not with floating labels.
+- **`"verify": "self"`** on the person's own email or mobile: a green round tick when it is theirs and verified; otherwise *Verify*: a code (email, or WhatsApp for a mobile) typed under the box, *Check*, *Send again*; then the tick, and the account has it, verified. Another account's: says so, with a link to Sign-in details (combine). It doesn't stop the form being sent. A mobile gets no *Verify* while the site can't send codes to mobiles (`phone_codes`). Needs `window.UI_CONTACT_VERIFY`, which the layout sets for a signed-in person when the user-management module's contact routes exist.
+
 ### Added (18 Dec)
 - **Checkbox groups: `inline`, `switches` and `layout: "row"`, and an option's `badge`** (opt-in schema keys, 18 Dec): the options on one row; drawn as on/off switches (`role="switch"`, keeping their pill shape); the label and help on the left with the options in columns on the right; a small pill after an option's label (e.g. *Recommended*). Other forms are unchanged.
 

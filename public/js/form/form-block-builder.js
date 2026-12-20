@@ -420,6 +420,13 @@ async function addField(field, addTo,formMeta) {
             attachCurrentImage(input, field, fragment);
         }
 
+        // "codeField": "phone_code" (a mobile, opt-in): the country code in the same box;
+        // "verify": "self" (the person's own email or mobile, opt-in): Verify, then a green tick.
+        // See contact-field.js.
+        if ((field.codeField || field.verify === 'self') && typeof attachContactField === 'function') {
+            attachContactField(input, field, fragment, addTo);
+        }
+
         // ✅ Password fields get a show/hide toggle, matching the classic
         // auth forms. The click handling itself is a shared, delegated
         // listener (see layouts/common/script.blade.php) that looks for

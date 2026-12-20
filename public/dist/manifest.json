@@ -1,6 +1,6 @@
 {
     "file": "dist/userinterface.js",
-    "hash": "d30a5b024252",
+    "hash": "82e875361c13",
     "sources": [
         "js/00-ui-shared-constants.js",
         "js/api-client.js",
@@ -14,6 +14,7 @@
         "js/form/constant/input-type-constant.js",
         "js/form/constant/style-class-constant.js",
         "js/form/constant/validaton-rule-constant.js",
+        "js/form/contact-field.js",
         "js/form/containers.js",
         "js/form/data-providers.js",
         "js/form/form-block-builder.js",
