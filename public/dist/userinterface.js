@@ -4341,7 +4341,8 @@ function getOrCreateFieldMessageSlot(fieldDomId, fallbackContainer) {
 
     slot = document.createElement(HTML_TAG.DIV);
     slot.id = slotId;
-    slot.classList.add(STYLE_CLASS.INVALID_FEEDBACK, STYLE_CLASS.SMALL, 'd-block', 'text-truncate');
+    // A long message wraps (not cut off): it says what to do.
+    slot.classList.add(STYLE_CLASS.INVALID_FEEDBACK, STYLE_CLASS.SMALL, 'd-block');
     slot.style.fontSize = STYLE_CLASS.HELPER_TEXT_FONT_SIZE;
     // line-height is pinned explicitly, not left to inherit Bootstrap's
     // body default (1.5) — an empty block-level element still gets a line

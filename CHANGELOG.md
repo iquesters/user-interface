@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (21 Dec)
+- **A long error under a form field is shown in full**, on more lines (it was cut to one line with "…", e.g. "This mobile number is linked to another account. If it's yours to…"). Short errors look the same. Bundle updated.
+
 ### Fixed (review of #74, 19 Dec)
 - **A colour on the Review step of a steps form** read "[object HTMLSpanElement]": now a dot of that colour and its code (only a `#rrggbb` value is used as a colour).
 - **The chosen picture under a file field (`currentImage`) is drawn on a canvas**, not loaded from a `blob:` address made from the file (CodeQL js/xss-through-dom). It looks the same: a logo fits its box, a banner fills it. Bundle rebuilt.
