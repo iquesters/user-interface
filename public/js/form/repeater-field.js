@@ -527,11 +527,14 @@ function repeaterControl(sub, value) {
         // values (?venue=…), and the options load again when they change (the chosen one kept
         // when it is still there), e.g. a pass's seats from the event's chosen venue.
         if (sub.optionsFrom?.url && sub.optionsFrom.with && typeof sub.optionsFrom.with === 'object') {
+            // Only the last request's answer counts: an earlier one may come after it.
+            let asked = 0;
             const reload = () => {
+                const turn = ++asked;
                 const form = control.closest('form');
                 const keep = control.value || String(value ?? '');
                 loadRepeaterOptions(repeaterOptionsUrlWith(sub.optionsFrom, form)).then(options => {
-                    if (!control.isConnected) return;
+                    if (turn !== asked || !control.isConnected) return;
                     [...control.options].slice(1).forEach(option => option.remove());
                     (options || []).forEach(opt => {
                         if (opt?.value === '' || opt?.value === null || opt?.value === undefined) return;

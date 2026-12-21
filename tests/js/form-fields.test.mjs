@@ -3,6 +3,36 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answer, El, page, settle } from './page.mjs';
 
+test('a repeater select keeps the options of the last choice when an earlier one answers late', async () => {
+    const waiting = {};
+    const { context, form } = page(['form/repeater-field.js'], {
+        fetch: (url) => new Promise((done) => { waiting[url] = (values) => done(answer({ data: values.map((value) => ({ value, label: value.toUpperCase() })) })); }),
+    });
+    const venue = new El('input');
+    venue.name = 'venue_id';
+    venue.value = 'A';
+    form.append(venue);
+    const zone = context.repeaterControl({ id: 'zone', type: 'select', placeholder: 'Any seat', optionsFrom: { url: '/zones', with: { venue: 'venue_id' } } }, 'a2');
+    form.append(zone);
+    await settle();
+    waiting['/zones?venue=A'](['a1', 'a2']);
+    await settle();
+    assert.equal(zone.value, 'a2');
+
+    // Venue B, and back to A (known already) before B's answer comes.
+    const choose = async (value) => { venue.value = value; venue.fire('change'); await settle(); };
+    await choose('B');
+    await choose('A');
+    waiting['/zones?venue=B'](['b1']);
+    await settle();
+    assert.deepEqual(zone.options.map((option) => option.textContent), ['Any seat', 'A1', 'A2']);
+    assert.equal(zone.value, 'a2');
+
+    // B for good: its own options, and the saved choice isn't one of them.
+    await choose('B');
+    assert.deepEqual([zone.options.map((option) => option.value), zone.value], [['', 'b1'], '']);
+});
+
 test('Verify asks for the second code in the same box', async () => {
     const sent = [];
     const replies = [

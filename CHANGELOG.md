@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ### Fixed (review, 21 Dec)
 - **Verify in a form names where the code went, and asks for the second one** (`contact-field.js`): adding an email or mobile to an account that has another sends a code to that one first, then to the new one. The box stays open for the second code; it said *another account* before. Bundle rebuilt.
+- **A repeater select that depends on another field keeps the last choice's options** (`optionsFrom.with`): changing that field and back quickly could leave the other choice's options there, when their answer came late, and drop the saved value. Bundle rebuilt.
 
 ### Fixed (21 Dec)
 - **A long error under a form field is shown in full**, on more lines (it was cut to one line with "…", e.g. "This mobile number is linked to another account. If it's yours to…"). Short errors look the same. Bundle updated.
