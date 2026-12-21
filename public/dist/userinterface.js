@@ -2344,6 +2344,8 @@ const STYLE_CLASS = {
  *   Anything else: a Verify button; a code goes to it (WhatsApp for a mobile, email for an email)
  *   and is typed under the box; right: the tick, and their account has it, verified, so every
  *   form prefills it next time. Changing a verified value takes the tick away and offers Verify.
+ *   Adding one to an account that has another: first a code to that one (it's them), then the
+ *   new one's own, typed in the same box.
  *   Another account's: says so, with a link to combine the accounts (Settings → Sign-in details).
  *   Never on other people's numbers (guests). It doesn't stop the form being sent.
  *
@@ -2572,6 +2574,15 @@ function uiAttachVerify(input, field, fragment, codeSelect) {
         }
     };
 
+    /** The box for a code just sent, saying where it went. */
+    const askCode = (sent) => {
+        note.textContent = `${sent.message || 'We sent you a code.'} Type it here${sent.masked_identifier ? ` (sent to ${sent.masked_identifier})` : ''}.`;
+        step.classList.remove('d-none');
+        codeInput.value = '';
+        codeInput.focus();
+        uiResendWait(resendBtn, Number(sent.cooldown_seconds) || 30);
+    };
+
     const send = async () => {
         if (busy) return;
         busy = true;
@@ -2583,11 +2594,7 @@ function uiAttachVerify(input, field, fragment, codeSelect) {
                 : { identifier: value() };
             const sent = await uiContactPost(uiContactConfig().code, body);
             pendingFor = identifier();
-            note.textContent = `${sent.message || 'We sent you a code.'} Type it here${sent.masked_identifier ? ` (sent to ${sent.masked_identifier})` : ''}.`;
-            step.classList.remove('d-none');
-            codeInput.value = '';
-            codeInput.focus();
-            uiResendWait(resendBtn, Number(sent.cooldown_seconds) || 30);
+            askCode(sent);
         } catch (error) {
             say(error.message, 'danger');
             resendBtn.disabled = false;
@@ -2612,6 +2619,9 @@ function uiAttachVerify(input, field, fragment, codeSelect) {
                     ? { phone_code: codeSelect?.value || status?.phone_code || null, phone: input.value, phone_verified: true }
                     : { email: value(), email_verified: true });
                 say(result.message || 'Verified.', 'success');
+            } else if (result.status === 'code_sent') {
+                // The first code showed it's them; now the one sent to the new email or mobile.
+                askCode(result);
             } else {
                 // Another account has it: combining is done in Settings → Sign-in details.
                 step.classList.add('d-none');
@@ -4320,8 +4330,8 @@ function getFieldDomId(field) {
  * message only ever toggles visibility/text on this same element, never
  * adds/removes nodes, so the field's height never shifts.
  *
- * Truncates to one line (text-truncate) with the full text available via
- * the native title-attribute tooltip on hover.
+ * A long message wraps onto more lines (it often says what to do next, so it
+ * must be read in full): only then does the field grow.
  */
 function getOrCreateFieldMessageSlot(fieldDomId, fallbackContainer) {
     if (!fieldDomId) {
