@@ -5,12 +5,12 @@ namespace Iquesters\UserInterface\Http\Controllers\Meta;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\UserInterface\Constants\EntityStatus;
 use Iquesters\UserInterface\Http\Controllers\Utils\StringUtil;
 use Iquesters\UserInterface\Models\FormSchema;
 use Iquesters\UserInterface\Support\DynamicFormSchema;
+use Iquesters\Foundation\Support\Uid;
 
 class FormController extends Controller
 {
@@ -74,7 +74,7 @@ class FormController extends Controller
 
         // create form
         $result = FormSchema::create([
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'name' => $request['name'],
             'slug' => $slug,
             'description' => $request['description'],

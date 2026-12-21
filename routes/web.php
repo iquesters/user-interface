@@ -70,4 +70,11 @@ Route::middleware(['web'])->group(function () {
     });
 });
 
+// The fallback above answers GET only, so a POST (PUT, DELETE…) to an address no route
+// matches got 405 "Method not allowed". These methods get the 404 instead. Outside the
+// web group: no session or CSRF check first (that would answer 419 "Page expired").
+Route::match(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], '{fallbackPlaceholder}', fn () => abort(404))
+    ->where('fallbackPlaceholder', '.*')
+    ->fallback();
+
 require __DIR__.'/api.php';

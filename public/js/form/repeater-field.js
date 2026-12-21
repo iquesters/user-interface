@@ -6,7 +6,9 @@
  *               {"id": "phone", "type": "text", "label": "Phone", "meta": true}]}
  *
  * Every row has the group's "fields" (a meta field goes under the row's
- * "meta"). The value is the whole list, sent and received as
+ * "meta"). In card rows ("rowLabel") a field takes a third of the row on wide
+ * screens; "size": 12 (or 6) gives it the whole row (or half), and its
+ * "helperText" shows under it. The value is the whole list, sent and received as
  *   [{"uid": "…", "body": "…", "meta": {"phone": "…"}}, ...]
  * so a row removed here is removed on the server too. Rows that came from
  * the server keep their uid (or id). Used by business entity lists of rows
@@ -173,6 +175,9 @@ function renderRepeaterRow(field, row) {
     const grid = document.createElement('div');
     grid.classList.add('row', 'g-2', 'align-items-end');
     if (asCard) grid.classList.add('row-gap-3');
+    // Card rows: sub-fields with "more": true go under a "More options" link (open when one has a value).
+    const moreGrid = document.createElement('div');
+    moreGrid.classList.add('row', 'g-2', 'align-items-end', 'row-gap-3', 'mt-1', 'lab-repeater-more-fields');
 
     repeaterSubFields(field).forEach(sub => {
         // Hidden (e.g. the row's record id): kept and sent, not shown.
@@ -185,6 +190,7 @@ function renderRepeaterRow(field, row) {
             card.appendChild(hidden);
             return;
         }
+        const target = asCard && sub.more === true ? moreGrid : grid;
         const col = document.createElement('div');
         const id = `rep-${Math.random().toString(36).slice(2)}`;
         const control = repeaterControl(sub, repeaterCellValue(row, sub));
@@ -249,11 +255,15 @@ function renderRepeaterRow(field, row) {
                 help.textContent = sub.helperText;
                 col.appendChild(help);
             }
-            grid.appendChild(col);
+            target.appendChild(col);
             return;
         }
 
-        col.classList.add(...(asCard ? ['col-12', 'col-sm-6', 'col-lg-4'] : ['col-12', 'col-md']));
+        // Card rows: a third on wide screens, or the sub-field's own "size" (6: half, 12: the whole row).
+        const size = Number.isInteger(sub.size) && sub.size >= 1 && sub.size <= 12 ? sub.size : null;
+        col.classList.add(...(asCard
+            ? (size ? (size === 12 ? ['col-12'] : ['col-12', `col-sm-${size}`]) : ['col-12', 'col-sm-6', 'col-lg-4'])
+            : ['col-12', 'col-md']));
         label.classList.add('form-label', 'small', 'mb-1');
         if (sub.required || sub.requiredWhen?.field) {
             const star = document.createElement('span');
@@ -264,7 +274,13 @@ function renderRepeaterRow(field, row) {
             label.appendChild(star);
         }
         col.append(label, control);
-        grid.appendChild(col);
+        if (asCard && sub.helperText) {
+            const help = document.createElement('div');
+            help.classList.add('form-text', 'mt-1');
+            help.textContent = sub.helperText;
+            col.appendChild(help);
+        }
+        target.appendChild(col);
     });
 
     if (!asCard) {
@@ -275,9 +291,49 @@ function renderRepeaterRow(field, row) {
     }
 
     card.appendChild(grid);
+    if (moreGrid.children.length) {
+        const filled = [...moreGrid.querySelectorAll('[data-repeater-field]')]
+            .some(control => (control.type === 'checkbox' ? control.checked : String(control.value || '').trim() !== ''));
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'btn btn-link btn-sm p-0 mt-2 text-decoration-none lab-repeater-more';
+        const setOpen = (open) => {
+            moreGrid.hidden = !open;
+            toggle.setAttribute('aria-expanded', String(open));
+            const icon = document.createElement('i');
+            icon.className = `fas fa-fw fa-chevron-${open ? 'up' : 'down'} me-1`;
+            toggle.replaceChildren(icon, document.createTextNode(open ? 'Fewer options' : (field.moreLabel || 'More options')));
+        };
+        toggle.addEventListener('click', () => setOpen(moreGrid.hidden));
+        setOpen(filled);
+        card.append(toggle, moreGrid);
+    }
     applyRepeaterRowVisibility(field, card);
 
     return card;
+}
+
+/**
+ * A repeater's rows replaced by the ones given (e.g. a select option's "fill":
+ * a ready-made layout to start from). Returns false when the repeater isn't on the form.
+ */
+function setRepeaterRows(form, field, rows) {
+    const list = form?.querySelector(`[data-repeater-for="${CSS.escape(field.id)}"] .lab-repeater-rows`);
+    if (!list) {
+        return false;
+    }
+    list.replaceChildren(...repeaterRowsOf(rows).map(row => renderRepeaterRow(field, row)));
+    numberRepeaterRows(field, list);
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+
+    return true;
+}
+
+/** A repeater with something typed in any row (a choice left at its default doesn't count). */
+function repeaterHasInput(form, field) {
+    return [...(form?.querySelectorAll(`[data-repeater-for="${CSS.escape(field.id)}"] .lab-repeater-row`) || [])]
+        .some(row => [...row.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea')]
+            .some(control => String(control.value || '').trim() !== ''));
 }
 
 /** Card rows are numbered: "Guest 1", "Guest 2"… (again after one is removed). */
@@ -428,6 +484,16 @@ function loadRepeaterOptions(url) {
     return repeaterOptionsCache.get(url);
 }
 
+/** An "optionsFrom" address with its "with" fields' current values ({"venue": "venue_id"} → ?venue=12). */
+function repeaterOptionsUrlWith(optionsFrom, form) {
+    const url = new URL(optionsFrom.url, window.location.origin);
+    Object.entries(optionsFrom.with || {}).forEach(([param, fieldId]) => {
+        const control = form?.querySelector(`[name="${CSS.escape(String(fieldId))}"]`);
+        url.searchParams.set(param, control ? String(control.value ?? '') : '');
+    });
+    return url.pathname + url.search;
+}
+
 function repeaterControl(sub, value) {
     let control;
 
@@ -440,7 +506,8 @@ function repeaterControl(sub, value) {
         control.classList.add('form-select', 'form-select-sm');
         const empty = document.createElement('option');
         empty.value = '';
-        empty.textContent = '—';
+        // The field's placeholder names the empty choice (e.g. "Any seat"), else a dash.
+        empty.textContent = sub.placeholder || '—';
         control.appendChild(empty);
         const addOptions = (options) => (options || []).forEach(opt => {
             if (opt?.value === '' || opt?.value === null || opt?.value === undefined) {
@@ -456,7 +523,40 @@ function repeaterControl(sub, value) {
         if (sub.required) control.required = true;
 
         // "optionsFrom": {"url"}: loaded once per address, shared by every row.
-        if (sub.optionsFrom?.url) {
+        // "with": {"venue": "venue_id"} (opt-in): the address also carries those form fields'
+        // values (?venue=…), and the options load again when they change (the chosen one kept
+        // when it is still there), e.g. a pass's seats from the event's chosen venue.
+        if (sub.optionsFrom?.url && sub.optionsFrom.with && typeof sub.optionsFrom.with === 'object') {
+            // Only the last request's answer counts: an earlier one may come after it.
+            let asked = 0;
+            const reload = () => {
+                const turn = ++asked;
+                const form = control.closest('form');
+                const keep = control.value || String(value ?? '');
+                loadRepeaterOptions(repeaterOptionsUrlWith(sub.optionsFrom, form)).then(options => {
+                    if (turn !== asked || !control.isConnected) return;
+                    [...control.options].slice(1).forEach(option => option.remove());
+                    (options || []).forEach(opt => {
+                        if (opt?.value === '' || opt?.value === null || opt?.value === undefined) return;
+                        const option = document.createElement('option');
+                        option.value = String(opt.value);
+                        option.textContent = opt?.label ?? opt?.text ?? option.value;
+                        option.selected = keep === option.value;
+                        control.appendChild(option);
+                    });
+                });
+            };
+            // Once the row is in the form (its other fields drawn), then on each change of those fields.
+            setTimeout(() => {
+                const form = control.closest('form');
+                reload();
+                Object.values(sub.optionsFrom.with).forEach(fieldId => {
+                    form?.querySelectorAll(`[name="${CSS.escape(String(fieldId))}"]`).forEach(el => {
+                        el.addEventListener('change', () => { if (control.isConnected) reload(); });
+                    });
+                });
+            }, 0);
+        } else if (sub.optionsFrom?.url) {
             loadRepeaterOptions(sub.optionsFrom.url).then(addOptions);
         }
 

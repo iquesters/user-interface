@@ -1125,8 +1125,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const isMobile = () => window.innerWidth < 992;
 
+    // Pages without the app's sidebar (sign-in, legal pages): nothing to set up.
     if (!sidebar) {
-        console.error('Sidebar not found');
         return;
     }
 
@@ -1472,7 +1472,8 @@ class BulkActionsManager {
      * Update bulk actions UI based on selection count
      */
     updateUI(count) {
-        if (!this.bulkActionsContainer || !this.selectionCountBadge || !this.selectHint || !this.clearSelectionBtn) return;
+        // The hint is only there with bulk actions on: the count and Clear work without it.
+        if (!this.bulkActionsContainer || !this.selectionCountBadge || !this.clearSelectionBtn) return;
 
         if (count > 0) {
             // Show bulk actions, count badge, and clear button
@@ -1481,7 +1482,7 @@ class BulkActionsManager {
             this.clearSelectionBtn.classList.remove('d-none');
              
             // Hide select hint
-            this.selectHint.classList.add('d-none');
+            this.selectHint?.classList.add('d-none');
 
             const countSpan = this.selectionCountBadge.querySelector('.selected-count');
             if (countSpan) {
@@ -1496,7 +1497,7 @@ class BulkActionsManager {
             this.clearSelectionBtn.classList.add('d-none');
              
             // Show select hint
-            this.selectHint.classList.remove('d-none');
+            this.selectHint?.classList.remove('d-none');
 
             const countSpan = this.selectionCountBadge.querySelector('.selected-count');
             if (countSpan) {
@@ -2325,6 +2326,358 @@ const STYLE_CLASS = {
  * VALIDATION_RULE.REQUIRED = 'required'
  */
 
+;/* ---- js/form/contact-field.js ---- */
+/**
+ * A form's email or mobile box, two opt-in schema keys on the field (form-block-builder.js calls
+ * attachContactField for them):
+ *
+ *   {"id": "phone_code", "type": "select", "options": [...]},
+ *   {"id": "phone", "type": "tel", "codeField": "phone_code", "verify": "self"},
+ *   {"id": "email", "type": "email", "verify": "self"}
+ *
+ * "codeField": the country code (a select field listed before it) sits in the same box, left of
+ *   the number: [+91 ▾][98000 00000]. The list still says "India (+91)"; the box shows "+91".
+ *   For any mobile, the person's own or someone else's (guests, an organisation's phone).
+ *
+ * "verify": "self": the box holds the signed-in person's OWN email or mobile. Theirs and verified
+ *   (they signed in with it by code or Google, or verified it before): a green round tick.
+ *   Anything else: a Verify button; a code goes to it (WhatsApp for a mobile, email for an email)
+ *   and is typed under the box; right: the tick, and their account has it, verified, so every
+ *   form prefills it next time. Changing a verified value takes the tick away and offers Verify.
+ *   Adding one to an account that has another: first a code to that one (it's them), then the
+ *   new one's own, typed in the same box.
+ *   Another account's: says so, with a link to combine the accounts (Settings → Sign-in details).
+ *   Never on other people's numbers (guests). It doesn't stop the form being sent.
+ *
+ * window.UI_CONTACT_VERIFY (layouts/common/js.blade.php) has the URLs: set when signed in and
+ * the site offers it; else no Verify and no tick, the box works as before.
+ */
+
+let uiContactStatus = null; // Promise of {email, email_verified, phone_code, phone, phone_verified} | null
+
+function uiContactConfig() {
+    return window.UI_CONTACT_VERIFY || null;
+}
+
+function uiLoadContactStatus() {
+    const conf = uiContactConfig();
+    if (!conf?.status) return Promise.resolve(null);
+    if (!uiContactStatus) {
+        uiContactStatus = fetch(conf.status, {
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        })
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null);
+    }
+    return uiContactStatus;
+}
+
+/** After a code is right: every Verify box on the page sees the new state. */
+function uiUpdateContactStatus(change) {
+    uiContactStatus = uiLoadContactStatus().then((now) => ({ ...(now || {}), ...change }));
+    uiContactStatus.then((now) => document.dispatchEvent(new CustomEvent('ui:contact-status', { detail: now })));
+}
+
+async function uiContactPost(url, body) {
+    const response = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-TOKEN': window.CSRF_TOKEN || document.querySelector('meta[name="csrf-token"]')?.content || '',
+        },
+        body: JSON.stringify({ ...body, inline: true }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        const first = data?.errors ? Object.values(data.errors)[0] : null;
+        throw new Error((Array.isArray(first) ? first[0] : first) || data?.message || 'Something went wrong. Please try again.');
+    }
+    return data;
+}
+
+/** "98000 00001" and "098000-00001" are the same number. */
+function uiNationalDigits(value) {
+    return String(value ?? '').replace(/\D+/g, '').replace(/^0+/, '');
+}
+
+function attachContactField(input, field, fragment, addTo) {
+    let codeSelect = null;
+    if (field.codeField) {
+        codeSelect = uiJoinCountryCode(input, field, fragment, addTo);
+    }
+    if (field.verify === 'self' && uiContactConfig()) {
+        uiAttachVerify(input, field, fragment, codeSelect);
+    }
+}
+
+/** Puts the country code select inside the number's box; its own field is hidden. */
+function uiJoinCountryCode(input, field, fragment, addTo) {
+    const scope = addTo?.closest?.('form') || addTo || document;
+    const select = scope.querySelector(`select[name="${CSS.escape(field.codeField)}"]`);
+    // Floating labels put the label after the input: leave such forms as they are.
+    if (!select || input.parentElement?.classList.contains('form-floating')) return select;
+
+    const ownBox = select.closest(`[id$="${SUFFIX.FIELD}"]`);
+    const group = uiInputGroup(input);
+    const code = document.createElement('div');
+    code.className = 'ui-contact-code';
+    const shown = document.createElement('span');
+    shown.className = 'form-select ui-contact-code-shown';
+    shown.setAttribute('aria-hidden', 'true');
+    const label = ownBox?.querySelector('label')?.textContent?.trim();
+    select.setAttribute('aria-label', label || 'Country code');
+    const sync = () => {
+        shown.textContent = select.value || (select.options[select.selectedIndex]?.text ?? '');
+    };
+    select.addEventListener('change', sync);
+    code.append(shown, select);
+    group.prepend(code);
+    sync();
+    // A prefilled value is set later without a change event: keep the box in step.
+    uiWatch(select, sync);
+    if (ownBox) {
+        ownBox.classList.add('d-none');
+        ownBox.dataset.joinedTo = field.id;
+    }
+    return select;
+}
+
+/** The input inside an input-group (made once). */
+function uiInputGroup(input) {
+    if (input.parentElement?.classList.contains('input-group')) return input.parentElement;
+    const group = document.createElement('div');
+    group.className = 'input-group ui-contact-group';
+    input.replaceWith(group);
+    group.appendChild(input);
+    return group;
+}
+
+/** Calls back when the value changes, also when set from code (a prefill). Stops once removed. */
+function uiWatch(el, callback) {
+    let last = el.value;
+    el.addEventListener('input', () => { last = el.value; callback(); });
+    el.addEventListener('change', () => { last = el.value; callback(); });
+    let seen = false;
+    const timer = setInterval(() => {
+        // Built before the form is on the page: stop only once it was on the page and is gone.
+        if (el.isConnected) {
+            seen = true;
+        } else if (seen) {
+            clearInterval(timer);
+            return;
+        }
+        if (el.value !== last) {
+            last = el.value;
+            callback();
+        }
+    }, 500);
+}
+
+function uiAttachVerify(input, field, fragment, codeSelect) {
+    const isPhone = field.type === 'tel';
+    const group = uiInputGroup(input);
+
+    const tick = document.createElement('span');
+    tick.className = 'input-group-text ui-contact-tick d-none';
+    tick.title = 'Verified';
+    tick.innerHTML = '<i class="fas fa-circle-check" aria-hidden="true"></i><span class="visually-hidden">Verified</span>';
+
+    const verifyBtn = document.createElement('button');
+    verifyBtn.type = 'button';
+    verifyBtn.className = 'btn btn-outline-primary ui-contact-verify d-none';
+    verifyBtn.textContent = 'Verify';
+    group.append(tick, verifyBtn);
+
+    // Under the box: the code step, then messages.
+    const step = document.createElement('div');
+    step.className = 'ui-contact-step d-none';
+    const note = document.createElement('div');
+    note.className = 'small text-body-secondary mb-1';
+    const codeRow = document.createElement('div');
+    codeRow.className = 'input-group input-group-sm ui-contact-code-row';
+    const codeInput = document.createElement('input');
+    codeInput.type = 'text';
+    codeInput.inputMode = 'numeric';
+    codeInput.autocomplete = 'one-time-code';
+    codeInput.maxLength = 6;
+    codeInput.placeholder = '6-digit code';
+    codeInput.className = 'form-control';
+    codeInput.setAttribute('aria-label', 'Code');
+    // No name: not part of the form's data.
+    const checkBtn = document.createElement('button');
+    checkBtn.type = 'button';
+    checkBtn.className = 'btn btn-primary';
+    checkBtn.textContent = 'Check';
+    const resendBtn = document.createElement('button');
+    resendBtn.type = 'button';
+    resendBtn.className = 'btn btn-link btn-sm px-0 ms-2 ui-contact-resend';
+    resendBtn.textContent = 'Send again';
+    codeRow.append(codeInput, checkBtn);
+    step.append(note, codeRow, resendBtn);
+
+    const message = document.createElement('div');
+    message.className = 'small mt-1 d-none';
+    message.setAttribute('role', 'status');
+
+    const anchor = group.closest(`[id$="${SUFFIX.CONTAINER}"]`) || group;
+    anchor.after(step, message);
+
+    let status = null;
+    let pendingFor = null; // the value a code was sent to
+    let busy = false;
+
+    const value = () => (isPhone ? input.value : input.value.trim());
+    const identifier = () => (isPhone ? `${codeSelect?.value || ''}${uiNationalDigits(input.value)}` : input.value.trim().toLowerCase());
+
+    const isVerified = () => {
+        if (!status || !value()) return false;
+        if (isPhone) {
+            return Boolean(status.phone_verified)
+                && (!codeSelect || (status.phone_code || '') === codeSelect.value)
+                && uiNationalDigits(status.phone) === uiNationalDigits(input.value);
+        }
+        return Boolean(status.email_verified) && String(status.email || '').toLowerCase() === value().toLowerCase();
+    };
+
+    const say = (text, tone = 'secondary', link = null) => {
+        message.className = `small mt-1 text-${tone}` + (text ? '' : ' d-none');
+        message.textContent = text || '';
+        if (link) {
+            const a = document.createElement('a');
+            a.href = link.href;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.className = 'ms-1';
+            a.textContent = link.text;
+            message.appendChild(a);
+        }
+    };
+
+    const render = () => {
+        const verified = isVerified();
+        tick.classList.toggle('d-none', !verified);
+        // Verify only when there's something to verify (a whole number or an email).
+        const ready = isPhone ? uiNationalDigits(input.value).length >= 6 : /\S+@\S+\.\S+/.test(value());
+        // A mobile's code goes by WhatsApp: none on this site (phone_codes false), no Verify.
+        const canSend = Boolean(status) && (!isPhone || status.phone_codes !== false);
+        verifyBtn.classList.toggle('d-none', verified || !ready || !canSend);
+        input.classList.toggle('ui-contact-verified', verified);
+        // Nothing after the box: its right corners round again.
+        input.classList.toggle('ui-contact-alone', tick.classList.contains('d-none') && verifyBtn.classList.contains('d-none'));
+        if (verified || (pendingFor && pendingFor !== identifier())) {
+            step.classList.add('d-none');
+            pendingFor = null;
+        }
+    };
+
+    /** The box for a code just sent, saying where it went. */
+    const askCode = (sent) => {
+        note.textContent = `${sent.message || 'We sent you a code.'} Type it here${sent.masked_identifier ? ` (sent to ${sent.masked_identifier})` : ''}.`;
+        step.classList.remove('d-none');
+        codeInput.value = '';
+        codeInput.focus();
+        uiResendWait(resendBtn, Number(sent.cooldown_seconds) || 30);
+    };
+
+    const send = async () => {
+        if (busy) return;
+        busy = true;
+        verifyBtn.disabled = resendBtn.disabled = true;
+        say('');
+        try {
+            const body = isPhone
+                ? { identifier: uiNationalDigits(input.value), country_dial_code: codeSelect?.value || null }
+                : { identifier: value() };
+            const sent = await uiContactPost(uiContactConfig().code, body);
+            pendingFor = identifier();
+            askCode(sent);
+        } catch (error) {
+            say(error.message, 'danger');
+            resendBtn.disabled = false;
+        } finally {
+            busy = false;
+            verifyBtn.disabled = false;
+        }
+    };
+
+    const check = async () => {
+        const code = codeInput.value.replace(/\D+/g, '');
+        if (busy || code.length < 4) return;
+        busy = true;
+        checkBtn.disabled = true;
+        say('');
+        try {
+            const result = await uiContactPost(uiContactConfig().verify, { code });
+            if (result.status === 'saved') {
+                step.classList.add('d-none');
+                pendingFor = null;
+                uiUpdateContactStatus(isPhone
+                    ? { phone_code: codeSelect?.value || status?.phone_code || null, phone: input.value, phone_verified: true }
+                    : { email: value(), email_verified: true });
+                say(result.message || 'Verified.', 'success');
+            } else if (result.status === 'code_sent') {
+                // The first code showed it's them; now the one sent to the new email or mobile.
+                askCode(result);
+            } else {
+                // Another account has it: combining is done in Settings → Sign-in details.
+                step.classList.add('d-none');
+                say(result.message || 'This belongs to another account.', 'warning', { href: uiContactConfig().merge, text: 'Open Sign-in details' });
+            }
+        } catch (error) {
+            say(error.message, 'danger');
+        } finally {
+            busy = false;
+            checkBtn.disabled = false;
+        }
+    };
+
+    verifyBtn.addEventListener('click', send);
+    resendBtn.addEventListener('click', send);
+    checkBtn.addEventListener('click', check);
+    codeInput.addEventListener('input', () => {
+        codeInput.value = codeInput.value.replace(/\D+/g, '').slice(0, 6);
+        if (codeInput.value.length === 6) check();
+    });
+    // Enter in the code box checks it (and doesn't send the form).
+    codeInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            check();
+        }
+    });
+
+    uiWatch(input, () => { say(''); render(); });
+    if (codeSelect) uiWatch(codeSelect, render);
+    document.addEventListener('ui:contact-status', (event) => {
+        status = event.detail;
+        render();
+    });
+    uiLoadContactStatus().then((now) => {
+        status = now;
+        render();
+    });
+}
+
+function uiResendWait(button, seconds) {
+    let left = seconds;
+    button.disabled = true;
+    const tick = () => {
+        if (left <= 0) {
+            button.disabled = false;
+            button.textContent = 'Send again';
+            return;
+        }
+        button.textContent = `Send again in ${left}s`;
+        left -= 1;
+        setTimeout(tick, 1000);
+    };
+    tick();
+}
+
 ;/* ---- js/form/containers.js ---- */
 const DEFAULT_PLACEHOLDER_ANIMATION = 'placeholder-glow'
 // const DEFAULT_PLACEHOLDER_ANIMATION = 'placeholder-wave'
@@ -2459,6 +2812,11 @@ async function loadRemoteFieldOptions(formMeta, entityUid = null) {
             const url = entityUid ? field.optionsFrom.url.replace('{uid}', encodeURIComponent(entityUid)) : field.optionsFrom.url;
             const options = await fetchSessionJsonData(url);
             field.options = Array.isArray(options) ? options : [];
+            // "pickOnly": true: with one choice only (e.g. the one organisation you run), it starts picked.
+            const real = field.options.filter(option => String(option?.value ?? '') !== '');
+            if (field.optionsFrom.pickOnly === true && real.length === 1 && field.default === undefined) {
+                field.default = real[0].value;
+            }
             // "empty": a first option for "nothing picked" (selects).
             if (typeof field.optionsFrom.empty === 'string') {
                 field.options.unshift({ value: '', label: field.optionsFrom.empty });
@@ -2535,7 +2893,8 @@ async function setupFormBlock(formCol, formMeta) {
         // }
         formCol.appendChild(fragment)
 
-        const form = document.getElementById(formMeta.id)
+        // The form being set up; by id only for a caller that gave no element.
+        const form = formMeta.formElement || document.getElementById(formMeta.id)
         wrapElement(form, fragment)
 
         // add formId hidden field
@@ -2610,6 +2969,9 @@ async function setupFormBlock(formCol, formMeta) {
                 field._domId = buildFieldDomId(formMeta, field, index);
                 field._resolvedSize = resolveFieldSizeConfig(field, formMeta);
                 field.value = withFieldDefault(field, resolveFieldValue(field.id, formData, entityData), formMeta);
+                if (field.type === 'file' && field.currentImage) {
+                    field._currentImageUrl = resolveFieldValue(field.currentImage, formData, entityData);
+                }
                 if (isSectionField(field)) {
                     target = renderFormSection(field, form);
                     return;
@@ -2641,6 +3003,14 @@ async function setupFormBlock(formCol, formMeta) {
 async function addField(field, addTo,formMeta) {
     if (isSpacerField(field)) {
         renderFormSpacer(field, addTo);
+        return;
+    }
+
+    // "type": "preview": what the form will make, drawn by the server while it is filled in.
+    if (isPreviewField(field)) {
+        if (!(typeof isFormReadOnly === 'function' && isFormReadOnly(formMeta))) {
+            renderPreviewField(field, addTo);
+        }
         return;
     }
 
@@ -2718,6 +3088,11 @@ async function addField(field, addTo,formMeta) {
         const select = createSelectInput(field);
         fragment.appendChild(select);
 
+        // Options with "fill": picking one fills other fields in (e.g. "Start from: Theatre" draws its zones).
+        if (Array.isArray(field.options) && field.options.some(opt => opt?.fill && typeof opt.fill === 'object')) {
+            select.addEventListener('change', () => applyOptionFill(select, field));
+        }
+
         // Apply select Frontend validation
         // applySelectValidation(field, select);
 
@@ -2740,16 +3115,44 @@ async function addField(field, addTo,formMeta) {
 
         // ✅ Add helper text below checkbox or group
         
+        // Opt-in per schema: "layout": "row" puts the label and its help on the left and the
+        // options on the right, lined up from row to row (e.g. each message and its channels).
+        const asRow = Array.isArray(field.options) && field.layout === 'row';
         if (Array.isArray(field.options)) {
-            if (field.label) {
-            fragment.appendChild(createLabel(field.label, null, [STYLE_CLASS.FORM_LABEL], Boolean(field.required)));
+            const text = asRow ? document.createElement(HTML_TAG.DIV) : fragment;
+            const options = asRow ? document.createElement(HTML_TAG.DIV) : fragment;
+            if (asRow) {
+                fragment.classList.add('lab-check-row');
+                text.className = 'lab-check-row-text';
+                options.className = 'lab-check-row-options';
             }
-            field.options.forEach(opt => fragment.appendChild(createOptionInput(field, opt, INPUT_TYPE.CHECKBOX)));
+            if (field.label) {
+                text.appendChild(createLabel(field.label, null, asRow ? [STYLE_CLASS.FORM_LABEL, 'mb-0'] : [STYLE_CLASS.FORM_LABEL], Boolean(field.required)));
+            }
+            if (asRow) {
+                createHelperText(field, text);
+            }
+            field.options.forEach(opt => {
+                const option = createOptionInput(field, opt, INPUT_TYPE.CHECKBOX);
+                // Opt-in per schema: "inline": true puts the options on one row (e.g. Email,
+                // WhatsApp, Mobile); "switches": true draws them as on/off switches.
+                if (field.inline === true && !asRow) option.classList.add('form-check-inline');
+                if (field.switches === true) {
+                    option.classList.add('form-switch');
+                    option.querySelector('input')?.setAttribute('role', 'switch');
+                }
+                options.appendChild(option);
+            });
+            if (asRow) {
+                fragment.append(text, options);
+            }
         } else {
             const div = createOptionInput(field, { value: 1, label: field.label }, INPUT_TYPE.CHECKBOX);
             fragment.appendChild(div);
         }
-        createHelperText(field, fragment);
+        if (!asRow) {
+            createHelperText(field, fragment);
+        }
         
     }
 
@@ -2770,6 +3173,10 @@ async function addField(field, addTo,formMeta) {
             textarea.setAttribute('rows', field.rows);
         }
         formContainer.appendChild(textarea);
+        // "showCount" (opt-in): typing stops at maxLength, with "120 / 5000" under the box.
+        if (field.showCount && field.maxLength) {
+            attachCharCount(textarea, field, formContainer);
+        }
 
         // ✅ ERROR HANDLING: Same for both structures
         if (window.formErrors && window.formErrors[field.id]) {
@@ -2867,9 +3274,33 @@ async function addField(field, addTo,formMeta) {
         }
         fragment.appendChild(formContainer);
 
+        // "swatches": ["#9955BB", …] (a colour field, opt-in): one click picks a ready colour;
+        // the picker beside them stays for any other.
+        if (field.type === 'color' && Array.isArray(field.swatches) && field.swatches.length > 0) {
+            attachColorSwatches(input, field, fragment);
+        }
+
         // "crop": choose the area of an image before it is uploaded.
         if (field.type === 'file' && field.crop && typeof attachImageCrop === 'function') {
             attachImageCrop(input, field, fragment);
+        }
+
+        // "showCount" (opt-in, with maxLength): "12 / 150" under the box.
+        if (field.showCount && field.maxLength && typeof input.value === 'string' && field.type !== 'file') {
+            attachCharCount(input, field, formContainer);
+        }
+
+        // "currentImage": "logo_url" (a file field, opt-in): the picture saved now (that key
+        // of the form's data) shown under the input; a newly chosen picture shows instead.
+        if (field.type === 'file' && field.currentImage) {
+            attachCurrentImage(input, field, fragment);
+        }
+
+        // "codeField": "phone_code" (a mobile, opt-in): the country code in the same box;
+        // "verify": "self" (the person's own email or mobile, opt-in): Verify, then a green tick.
+        // See contact-field.js.
+        if ((field.codeField || field.verify === 'self') && typeof attachContactField === 'function') {
+            attachContactField(input, field, fragment, addTo);
         }
 
         // ✅ Password fields get a show/hide toggle, matching the classic
@@ -2910,6 +3341,143 @@ async function addField(field, addTo,formMeta) {
 
 }
 
+/** A colour field's ready colours: round buttons under it, the chosen one ringed. */
+/**
+ * "showCount" with "maxLength" on a text box or textarea: no more than maxLength characters
+ * can be typed or pasted, and "120 / 5000" under it says how many are used (red at the limit).
+ */
+function attachCharCount(control, field, container) {
+    const max = Number(field.maxLength);
+    if (!(max > 0)) {
+        return;
+    }
+    control.maxLength = max;
+    const count = document.createElement('div');
+    count.className = 'lab-char-count form-text text-end small';
+    count.setAttribute('aria-live', 'polite');
+    const update = () => {
+        const used = (control.value || '').length;
+        count.textContent = `${used.toLocaleString()} / ${max.toLocaleString()}`;
+        count.classList.toggle('text-danger', used >= max);
+        count.classList.toggle('text-body-secondary', used < max);
+    };
+    control.addEventListener('input', update);
+    // Filled in after it was drawn (edit mode): count once the value is there.
+    setTimeout(update, 0);
+    update();
+    container.appendChild(count);
+}
+
+/**
+ * "currentImage" on a file field: under the input, the picture saved now (field._currentImageUrl,
+ * from the form's data) with "Current"; choosing a file shows it instead ("New, saved with the
+ * form"); nothing saved and nothing chosen: nothing shown. "currentImageShape": "wide" for a banner.
+ */
+function attachCurrentImage(input, field, fragment) {
+    const saved = typeof field._currentImageUrl === 'string' && field._currentImageUrl !== '' ? field._currentImageUrl : null;
+    const wide = field.currentImageShape === 'wide';
+    const box = document.createElement('div');
+    box.className = 'lab-current-image d-flex align-items-center gap-3 mt-2';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.className = 'rounded border bg-white';
+    img.style.cssText = wide ? 'width: 240px; max-width: 100%; aspect-ratio: 16 / 5; object-fit: cover;' : 'width: 72px; height: 72px; object-fit: contain;';
+    // The chosen file is drawn here, not loaded by an address made from it (no blob: URL in the page).
+    const chosen = document.createElement('canvas');
+    chosen.className = img.className + ' d-none';
+    chosen.style.cssText = wide ? 'width: 240px; max-width: 100%; aspect-ratio: 16 / 5;' : 'width: 72px; height: 72px;';
+    chosen.setAttribute('role', 'img');
+    chosen.setAttribute('aria-label', 'The chosen picture');
+    const note = document.createElement('span');
+    note.className = 'small text-body-secondary';
+    box.append(img, chosen, note);
+
+    // Like the saved picture: a banner fills its box (cover), a logo fits in it (contain).
+    const draw = bitmap => {
+        const scale = window.devicePixelRatio > 1 ? 2 : 1;
+        chosen.width = (wide ? 240 : 72) * scale;
+        chosen.height = (wide ? 75 : 72) * scale;
+        const ratio = (wide ? Math.max : Math.min)(chosen.width / bitmap.width, chosen.height / bitmap.height);
+        const w = bitmap.width * ratio;
+        const h = bitmap.height * ratio;
+        const context = chosen.getContext('2d');
+        context.clearRect(0, 0, chosen.width, chosen.height);
+        context.drawImage(bitmap, (chosen.width - w) / 2, (chosen.height - h) / 2, w, h);
+        if (typeof bitmap.close === 'function') {
+            bitmap.close();
+        }
+    };
+
+    let shown = 0;
+    const show = () => {
+        const turn = ++shown;
+        const file = input.__croppedFile || (input.files && input.files[0]) || null;
+        if (file && /^image\//.test(file.type || '')) {
+            note.textContent = 'New, saved with the form';
+            img.classList.add('d-none');
+            chosen.classList.add('d-none');
+            box.classList.remove('d-none');
+            if (typeof createImageBitmap === 'function') {
+                // A picture the browser can't draw (e.g. SVG in some browsers): the note alone.
+                createImageBitmap(file).then(bitmap => {
+                    if (turn !== shown) {
+                        return;
+                    }
+                    draw(bitmap);
+                    chosen.classList.remove('d-none');
+                }).catch(() => {});
+            }
+        } else if (saved) {
+            chosen.classList.add('d-none');
+            img.classList.remove('d-none');
+            img.src = saved;
+            note.textContent = 'Current';
+            box.classList.remove('d-none');
+        } else {
+            box.classList.add('d-none');
+        }
+    };
+    // A picture that can't load (removed meanwhile) isn't shown broken.
+    img.addEventListener('error', () => box.classList.add('d-none'));
+    input.addEventListener('change', show);
+    show();
+    fragment.appendChild(box);
+}
+
+function attachColorSwatches(input, field, fragment) {
+    input.classList.add('form-control-color');
+    const row = document.createElement('div');
+    row.className = 'd-flex flex-wrap align-items-center gap-2 mt-2 lab-color-swatches';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', `${field.label || 'Colour'}: ready colours`);
+    const mark = () => row.querySelectorAll('button').forEach(button => {
+        const on = button.dataset.color.toLowerCase() === String(input.value || '').toLowerCase();
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        button.style.boxShadow = on ? '0 0 0 2px #fff, 0 0 0 4px var(--bs-primary)' : '0 0 0 1px rgba(0,0,0,.18)';
+    });
+    field.swatches.forEach(color => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.color = String(color);
+        button.title = String(color);
+        button.setAttribute('aria-label', `Colour ${color}`);
+        button.style.cssText = `width:30px;height:30px;border-radius:50%;border:0;padding:0;background:${color};cursor:pointer;`;
+        button.addEventListener('click', () => {
+            input.value = String(color);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            mark();
+        });
+        row.appendChild(button);
+    });
+    input.addEventListener('input', mark);
+    input.addEventListener('change', mark);
+    fragment.appendChild(row);
+    // The record's value may be filled in after drawing.
+    mark();
+    setTimeout(mark, 300);
+}
+
 function isSpacerField(field = {}) {
     return field?.type === INPUT_TYPE.SPACER || field?.type === CONSTANT.FORM_LAYOUT_SPACER_TYPE;
 }
@@ -2917,6 +3485,7 @@ function isSpacerField(field = {}) {
 /**
  * A section starts a group of fields: {"id": "when", "type": "section",
  * "label": "When and where", "description": "Date, time and venue"}.
+ * "highlight": true makes it stand out (a tinted panel with a heart), e.g. a donation.
  * It carries no value (like a spacer).
  */
 function isSectionField(field = {}) {
@@ -2925,7 +3494,95 @@ function isSectionField(field = {}) {
 
 /** Fields that only shape the layout: never submitted, never validated. */
 function isLayoutField(field = {}) {
-    return isSpacerField(field) || isSectionField(field);
+    return isSpacerField(field) || isSectionField(field) || isPreviewField(field);
+}
+
+function isPreviewField(field = {}) {
+    return field?.type === 'preview';
+}
+
+/**
+ * "type": "preview", "url": "/…/preview": a live picture of what the form will
+ * make (e.g. a venue's seat plan). Shown while filling in (not in view mode):
+ * the form's values are POSTed (JSON) to "url" ("{uid}": the form's record) a
+ * moment after each change, and the answer's data.html is shown. Nothing is
+ * saved; a preview that fails says so quietly and saving still works.
+ */
+function renderPreviewField(field, addTo) {
+    const fragment = createFieldFragment(field, addTo);
+    const box = document.createElement('div');
+    box.className = 'lab-form-preview mb-1';
+    if (field.label) {
+        const label = document.createElement('div');
+        label.className = 'form-label mb-1 d-flex align-items-center gap-2';
+        const text = document.createElement('span');
+        text.textContent = field.label;
+        const status = document.createElement('span');
+        status.className = 'small text-body-secondary fw-normal';
+        status.dataset.previewStatus = '';
+        label.append(text, status);
+        box.appendChild(label);
+    }
+    const body = document.createElement('div');
+    body.className = 'lab-form-preview-body border rounded p-2';
+    body.style.minHeight = '4rem';
+    body.style.overflowX = 'auto';
+    body.innerHTML = '<p class="text-body-secondary small mb-0">Drawing…</p>';
+    box.appendChild(body);
+    fragment.appendChild(box);
+    if (typeof createHelperText === 'function' && field.helperText) {
+        createHelperText(field, fragment);
+    }
+
+    let tries = 0;
+    const wire = () => {
+        // On the page and with its schema (set once its fields are drawn).
+        const form = box.closest('form');
+        if (!form || !form.__formMeta) {
+            if (++tries < 100) setTimeout(wire, 50);
+            return;
+        }
+        let timer = null;
+        let seq = 0;
+        const status = box.querySelector('[data-preview-status]');
+        const refresh = async () => {
+            if (!box.isConnected || !form.__formMeta) {
+                return;
+            }
+            const n = ++seq;
+            if (status) status.textContent = 'Updating…';
+            try {
+                const url = String(field.url || '').replace('{uid}', encodeURIComponent(form.dataset.entityUid || ''));
+                const token = form.querySelector('input[name="_token"]')?.value
+                    || document.querySelector('meta[name="csrf-token"]')?.content || '';
+                const response = await fetch(url, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': token },
+                    body: JSON.stringify(serializeDynamicFormPayload(form, form.__formMeta)),
+                });
+                const json = await response.json();
+                if (n !== seq) return;
+                body.innerHTML = response.ok && typeof json?.data?.html === 'string'
+                    ? json.data.html
+                    : '<p class="text-body-secondary small mb-0">Nothing to show yet.</p>';
+                if (status) status.textContent = '';
+            } catch (e) {
+                if (n !== seq) return;
+                if (status) status.textContent = 'Could not update it (saving still works).';
+            }
+        };
+        const later = (event) => {
+            // Changes inside the preview itself (none expected) don't redraw it.
+            if (box.contains(event.target)) return;
+            clearTimeout(timer);
+            timer = setTimeout(refresh, 600);
+        };
+        form.addEventListener('input', later);
+        form.addEventListener('change', later);
+        refresh();
+    };
+    setTimeout(wire, 0);
 }
 
 /**
@@ -2939,6 +3596,8 @@ function renderFormSection(field, addTo) {
     section.dataset.layoutType = 'section';
     // Found by its schema id (e.g. a page fills the "summary" section): [data-section-id="summary"].
     section.dataset.sectionId = field.id;
+    // "highlight": true — a section to notice (e.g. an optional donation): a tinted panel.
+    if (field.highlight) section.classList.add('lab-form-section-highlight');
 
     const header = document.createElement(HTML_TAG.DIV);
     header.className = 'lab-form-section-header';
@@ -3175,9 +3834,55 @@ function getReadOnlyFieldDisplayValue(field) {
         return '—';
     }
 
+    // A date or a date and time reads as one ("23 Jan 2027, 6:30 pm"), not as typed ("2027-01-23T18:30").
+    if (field.type === 'datetime-local' || field.type === 'date') {
+        const text = String(value);
+        const date = new Date(field.type === 'date' ? `${text.slice(0, 10)}T00:00` : text);
+        if (/^\d{4}-\d{2}-\d{2}/.test(text) && !Number.isNaN(date.getTime())) {
+            return field.type === 'date'
+                ? date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+                : date.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+        }
+    }
+
     return value;
 }
 
+
+/**
+ * A select option's "fill": {"<field id>": value, …}: picking it fills those
+ * fields in (a repeater gets those rows). When they already hold something,
+ * the person is asked first.
+ */
+function applyOptionFill(select, field) {
+    const option = (field.options || []).find(opt => String(opt?.value ?? '') === String(select.value));
+    const form = select.closest('form');
+    if (!option?.fill || typeof option.fill !== 'object' || !form) {
+        return;
+    }
+    const fields = Array.isArray(form.__formMeta?.fields) ? form.__formMeta.fields : [];
+    const targets = Object.keys(option.fill).map(id => fields.find(f => f?.id === id)).filter(Boolean);
+    const isRepeater = target => typeof isRepeaterField === 'function' && isRepeaterField(target);
+    const controlOf = target => form.querySelector(`[name="${CSS.escape(target.id)}"]`);
+    const hasInput = targets.some(target => (isRepeater(target)
+        ? repeaterHasInput(form, target)
+        : String(controlOf(target)?.value || '').trim() !== ''));
+    if (hasInput && !window.confirm(`Replace what you have filled in with "${option.label || option.value}"?`)) {
+        return;
+    }
+    targets.forEach(target => {
+        const value = option.fill[target.id];
+        if (isRepeater(target)) {
+            setRepeaterRows(form, target, value);
+            return;
+        }
+        const control = controlOf(target);
+        if (control) {
+            control.value = value ?? '';
+            control.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
+}
 
 function addFieldSize(field, elementToSize) {
     let sizeClasses = [];
@@ -3429,6 +4134,11 @@ function createOptionButton(field, opt) {
     if (field.required) {
         input.required = true;
     }
+    // As the other options: {"disabled": true} can't be chosen, {"hint": "…"} is a line under it.
+    if (opt.disabled === true) {
+        input.disabled = true;
+        input.checked = false;
+    }
 
     const label = document.createElement('label');
     label.htmlFor = input.id;
@@ -3442,6 +4152,12 @@ function createOptionButton(field, opt) {
     }
 
     wrap.append(input, label);
+    if (opt.hint) {
+        const hint = document.createElement('div');
+        hint.className = 'form-text mt-0 text-center';
+        hint.textContent = String(opt.hint);
+        wrap.appendChild(hint);
+    }
     return wrap;
 }
 
@@ -3492,8 +4208,27 @@ function createOptionInput(field, opt, type) {
     if ((single || type === INPUT_TYPE.RADIO) && field.required) {
         input.required = true;
     }
+    // An option that can't be chosen yet (e.g. a feature not built): {"disabled": true}.
+    if (opt.disabled === true) {
+        input.disabled = true;
+        div.classList.add('opacity-75');
+    }
     const label = createLabel(opt.label || opt.text, input.id, [STYLE_CLASS.FORM_CHECK_LABEL], single && Boolean(field.required));
+    // A small pill after the option's label: {"badge": "Recommended"}.
+    if (opt.badge) {
+        const badge = document.createElement('span');
+        badge.className = 'badge rounded-pill text-bg-success bg-opacity-75 ms-1 fw-semibold lab-option-badge';
+        badge.textContent = String(opt.badge);
+        label.appendChild(badge);
+    }
     div.append(input, label);
+    // A line under the option: {"hint": "Days, sessions, rooms"}.
+    if (opt.hint) {
+        const hint = document.createElement('div');
+        hint.className = 'form-text mt-0';
+        hint.textContent = String(opt.hint);
+        div.appendChild(hint);
+    }
 
     // "links": [{"label": "Terms", "url": "/terms-conditions"}, …] after a single
     // checkbox's label (e.g. the pages someone agrees to); they open in a new tab.
@@ -3595,8 +4330,8 @@ function getFieldDomId(field) {
  * message only ever toggles visibility/text on this same element, never
  * adds/removes nodes, so the field's height never shifts.
  *
- * Truncates to one line (text-truncate) with the full text available via
- * the native title-attribute tooltip on hover.
+ * A long message wraps onto more lines (it often says what to do next, so it
+ * must be read in full): only then does the field grow.
  */
 function getOrCreateFieldMessageSlot(fieldDomId, fallbackContainer) {
     if (!fieldDomId) {
@@ -3616,7 +4351,8 @@ function getOrCreateFieldMessageSlot(fieldDomId, fallbackContainer) {
 
     slot = document.createElement(HTML_TAG.DIV);
     slot.id = slotId;
-    slot.classList.add(STYLE_CLASS.INVALID_FEEDBACK, STYLE_CLASS.SMALL, 'd-block', 'text-truncate');
+    // A long message wraps (not cut off): it says what to do.
+    slot.classList.add(STYLE_CLASS.INVALID_FEEDBACK, STYLE_CLASS.SMALL, 'd-block');
     slot.style.fontSize = STYLE_CLASS.HELPER_TEXT_FONT_SIZE;
     // line-height is pinned explicitly, not left to inherit Bootstrap's
     // body default (1.5) — an empty block-level element still gets a line
@@ -3870,6 +4606,871 @@ window.VALIDATION_KEYS = {
   INPUT_MODE: "inputmode", // numeric, text, email etc.
   LIST: "list" // datalist id
 };
+
+;/* ---- js/form/form-steps.js ---- */
+/**
+ * A form in steps: schema "layout": "steps".
+ *
+ * Each section of the form ({"type": "section"}) is a step; sections with the
+ * same "step" key share one step (its name: "stepLabel", else the first
+ * section's label). A section with "review": true shows a summary of the steps
+ * before it, each with an Edit link (e.g. "Review and publish").
+ *
+ *   {"layout": "steps", "fields": [
+ *     {"id": "basics", "type": "section", "label": "Event", "step": "basics", "stepLabel": "Basics"},
+ *     {"id": "when",   "type": "section", "label": "When and where", "step": "basics"},
+ *     {"id": "review", "type": "section", "label": "Review and publish", "review": true}, …]}
+ *
+ * The steps show as a numbered row above the form. With "stepsNav": "side"
+ * they run down the left instead: a line joining one node per step, which
+ * stays in view while the form scrolls (where the form is narrow, e.g. on a
+ * phone, they go back to the row above it). A section with "optional": true
+ * says "Optional" under its step's name, so people see what they can leave.
+ *
+ *   {"layout": "steps", "stepsNav": "side", "fields": [
+ *     {"id": "seating", "type": "section", "label": "Seating", "optional": true}, …]}
+ *
+ * - Next checks only the fields of the step shown; Save is on the last step
+ *   (with "stepsNav": "side", editing a record: on every step).
+ *   An error anywhere (browser checks on Save, or the server's answer) opens
+ *   the step that holds it, and marks its step in red.
+ * - A step whose sections are all hidden (a section's showWhen) is skipped.
+ * - Click a step to go to it. A step further on opens when nothing is
+ *   missing in the steps before it (else the first of them opens, showing
+ *   what is missing), so optional steps can be passed by.
+ * - Creating: steps open one after another. Editing a record: every step is
+ *   open (click any), as nothing is missing.
+ * - The step shown is kept in the address (?step=tickets), so a reload stays there.
+ * - Creating: what was typed is kept on this browser until it is saved
+ *   ("Continue where you left off"), so leaving the page loses nothing.
+ *   Files, passwords and repeater rows are not kept. Each person's is their own
+ *   (data-viewer) and the page's own (its address), so someone else signing in on
+ *   the same computer doesn't see it; signed out, nothing is kept. What the page
+ *   filled in itself (formData) is never replaced by a draft.
+ * - The Review step never shows a password.
+ * - View mode is not in steps: a record reads as one page.
+ */
+
+const FORM_STEPS_DRAFT_PREFIX = 'iq-form-draft:';
+
+function isStepsLayout(formMeta) {
+    return formMeta?.layout === 'steps';
+}
+
+function setupFormSteps(formElement, formMeta) {
+    if (!isStepsLayout(formMeta) || formElement.__steps) {
+        return null;
+    }
+    if (typeof isFormReadOnly === 'function' && isFormReadOnly(formMeta)) {
+        return null;
+    }
+
+    const steps = buildFormSteps(formElement, formMeta);
+    if (steps.length < 2) {
+        return null;
+    }
+
+    const editing = Boolean(formElement.dataset.entityUid);
+    const state = {
+        formElement,
+        formMeta,
+        steps,
+        editing,
+        // "stepsNav": "side": the steps down the left (where the form is wide enough).
+        side: formMeta.stepsNav === 'side',
+        current: 0,
+        reached: editing ? steps.length - 1 : 0,
+    };
+
+    state.nav = renderFormStepsNav(state);
+    state.buttons = renderFormStepsButtons(state);
+    formElement.classList.add('lab-form-in-steps');
+    if (state.side) {
+        bindFormStepsSideLayout(state);
+    }
+
+    // A choice that shows or hides a step (a section's showWhen): the steps follow at once;
+    // a step marked as missing something loses its mark once it's filled in.
+    // After form.js has shown or hidden fields (its listeners run first): the nav and the
+    // buttons again, and the step shown, if it was hidden, moves to the next one shown.
+    const refresh = () => requestAnimationFrame(() => {
+        state.steps.forEach((step) => {
+            if (step.navItem.classList.contains('has-error') && formStepControls(step).every((el) => el.checkValidity())) {
+                step.navItem.classList.remove('has-error');
+            }
+        });
+        if (isFormStepHidden(state.steps[state.current])) {
+            showFormStep(state, state.current, { scroll: false });
+        } else {
+            updateFormStepsNav(state);
+        }
+    });
+    formElement.addEventListener('change', refresh);
+    formElement.addEventListener('input', refresh);
+
+    // The signed-in person: on the form (the Blade component), else the page (a form built in a window).
+    formElement.dataset.viewer = formElement.dataset.viewer || document.querySelector('meta[name="iq-viewer"]')?.content || '';
+    if (!editing && formElement.dataset.viewer) {
+        restoreFormStepsDraft(state);
+        bindFormStepsDraft(state);
+    }
+
+    // Enter in a field: the next step, not Save, until the last step (Save itself
+    // saves where it shows on every step: editing, steps down the side).
+    formElement.addEventListener('submit', (event) => {
+        const saving = state.side && state.editing && (state.savePressed || state.buttons.submits.includes(event.submitter));
+        if (!saving && state.current < lastVisibleStep(state)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            goToNextStep(state);
+        }
+    }, true);
+
+    // The server refused the form: open the step with the first field it named.
+    window.addEventListener('lab-form:submit-failed', (event) => {
+        if (event.detail?.formId === formElement.id) {
+            setTimeout(() => openStepOfFirstError(state), 0);
+        }
+    });
+    window.addEventListener('lab-form:submitted', (event) => {
+        if (event.detail?.formId === formElement.id) {
+            clearFormStepsDraft(state);
+        }
+    });
+
+    const fromUrl = stepIndexFromUrl(state);
+    showFormStep(state, fromUrl !== null && fromUrl <= state.reached ? fromUrl : (editing ? 0 : state.reached), { scroll: false });
+
+    formElement.__steps = {
+        show: (index) => goToFormStep(state, index),
+        next: () => goToNextStep(state),
+        back: () => goToPreviousStep(state),
+        openInvalid: () => openStepOfFirstInvalid(state),
+        get current() { return state.current; },
+    };
+    return formElement.__steps;
+}
+
+/** The steps: [{key, label, sections: [element], review}] in the order of the form. */
+function buildFormSteps(formElement, formMeta) {
+    const sectionMeta = new Map((formMeta.fields || [])
+        .filter((field) => field?.type === 'section')
+        .map((field) => [String(field.id), field]));
+    const steps = [];
+    const byKey = new Map();
+
+    formElement.querySelectorAll('.lab-form-section').forEach((section) => {
+        if (section.parentElement?.closest('.lab-form-section')) {
+            return; // a section inside a section belongs to that one
+        }
+        const meta = sectionMeta.get(String(section.dataset.sectionId)) || {};
+        const key = String(meta.step || meta.id || section.dataset.sectionId || `step-${steps.length + 1}`);
+        let step = byKey.get(key);
+        if (!step) {
+            step = { key, label: meta.stepLabel || meta.label || `Step ${steps.length + 1}`, sections: [], sectionIds: [], review: false, optional: false };
+            byKey.set(key, step);
+            steps.push(step);
+        }
+        step.sections.push(section);
+        step.sectionIds.push(String(section.dataset.sectionId));
+        step.review = step.review || meta.review === true;
+        step.optional = step.optional || meta.optional === true;
+    });
+
+    return steps;
+}
+
+/** Hidden by a condition (the section's showWhen); the stepper itself hides with d-none. */
+function isFormStepHidden(step) {
+    return step.sections.every((section) => section.style.display === 'none');
+}
+
+function visibleStepIndexes(state) {
+    return state.steps.map((step, index) => (isFormStepHidden(step) ? null : index)).filter((index) => index !== null);
+}
+
+function lastVisibleStep(state) {
+    const visible = visibleStepIndexes(state);
+    return visible.length ? visible[visible.length - 1] : state.steps.length - 1;
+}
+
+/**
+ * The steps: a numbered row at the top (on phones: "Step 2 of 4 · Tickets"), or
+ * with "stepsNav": "side" a line of nodes down the left (bindFormStepsSideLayout).
+ */
+function renderFormStepsNav(state) {
+    const nav = document.createElement('nav');
+    nav.className = 'col-12 lab-form-steps';
+    nav.setAttribute('aria-label', 'Steps');
+
+    const compact = document.createElement('div');
+    compact.className = 'lab-form-steps-compact small text-body-secondary';
+    nav.appendChild(compact);
+
+    const list = document.createElement('ol');
+    list.className = 'lab-form-steps-list';
+    state.steps.forEach((step, index) => {
+        const item = document.createElement('li');
+        item.className = 'lab-form-steps-item';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'lab-form-steps-button';
+        button.innerHTML = '<span class="lab-form-steps-number"><span class="lab-form-steps-digit"></span><i class="fas fa-check lab-form-steps-check" aria-hidden="true"></i></span>'
+            + '<span class="lab-form-steps-text"><span class="lab-form-steps-label"></span><span class="lab-form-steps-sub"></span></span>';
+        button.querySelector('.lab-form-steps-digit').textContent = String(index + 1);
+        button.querySelector('.lab-form-steps-label').textContent = step.label;
+        button.addEventListener('click', () => goToFormStep(state, index));
+        item.appendChild(button);
+        list.appendChild(item);
+        step.navItem = item;
+        step.navButton = button;
+        step.navSub = button.querySelector('.lab-form-steps-sub');
+    });
+    nav.appendChild(list);
+
+    state.formElement.insertBefore(nav, state.formElement.firstChild);
+    return { nav, compact };
+}
+
+/**
+ * "stepsNav": "side": the steps down the left of the form, while the form is
+ * wide enough for both (else the row at the top, as on a phone).
+ */
+function bindFormStepsSideLayout(state) {
+    const { formElement } = state;
+    const apply = () => {
+        const width = (formElement.parentElement || formElement).getBoundingClientRect().width;
+        const side = width >= 600;
+        formElement.classList.toggle('lab-form-steps-side', side);
+        state.nav.nav.classList.toggle('lab-form-steps-vertical', side);
+    };
+    apply();
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(() => apply()).observe(formElement.parentElement || formElement);
+    }
+}
+
+/** The form's own Save: in it, outside with form="…", or a window's (form.__submitButton). */
+function findFormStepsSubmits(formElement) {
+    return [
+        ...formElement.querySelectorAll('[type="submit"]'),
+        ...document.querySelectorAll(`[type="submit"][form="${CSS.escape(formElement.id)}"]`),
+        ...(formElement.__submitButton ? [formElement.__submitButton] : []),
+    ].filter((el, i, all) => el && all.indexOf(el) === i);
+}
+
+/** Save pressed (not Enter in a field): known while its submit runs. */
+function watchFormStepsSave(state, submits) {
+    submits.forEach((button) => {
+        if (button.__stepsWatched) {
+            return;
+        }
+        button.__stepsWatched = true;
+        button.addEventListener('click', () => {
+            state.savePressed = true;
+            setTimeout(() => { state.savePressed = false; }, 0);
+        }, true);
+    });
+}
+
+/**
+ * Back and Next beside the form's own Save (Save shows on the last step only).
+ * A window adds its buttons after the form is drawn: Back and Next wait in a
+ * row of their own, then move beside them.
+ */
+function renderFormStepsButtons(state) {
+    const { formElement } = state;
+    const submits = findFormStepsSubmits(formElement);
+
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'btn btn-sm btn-outline-secondary lab-form-steps-back';
+    back.innerHTML = '<i class="fas fa-fw fa-arrow-left"></i> Back';
+    back.addEventListener('click', () => goToPreviousStep(state));
+
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'btn btn-sm btn-primary lab-form-steps-next';
+    next.innerHTML = 'Next <i class="fas fa-fw fa-arrow-right"></i>';
+    next.addEventListener('click', () => goToNextStep(state));
+
+    watchFormStepsSave(state, submits);
+    const host = submits[0]?.parentElement;
+    if (host) {
+        host.insertBefore(back, host.firstChild);
+        submits[0].after(next);
+        // Back on the left, the rest on the right.
+        back.classList.add('me-auto');
+        if (getComputedStyle(host).display !== 'flex') {
+            host.classList.add('d-flex', 'align-items-center', 'gap-2');
+        }
+    } else {
+        const bar = document.createElement('div');
+        bar.className = 'col-12 d-flex align-items-center gap-2 lab-form-actions';
+        back.classList.add('me-auto');
+        bar.append(back, next);
+        formElement.appendChild(bar);
+        waitForFormStepsSubmits(state, bar);
+    }
+
+    return { back, next, submits };
+}
+
+/** The window's Save appeared: Back and Next go beside it, and Save follows the steps. */
+function waitForFormStepsSubmits(state, bar) {
+    if (typeof MutationObserver !== 'function') {
+        return;
+    }
+    const observer = new MutationObserver(() => {
+        const submits = findFormStepsSubmits(state.formElement);
+        if (!submits.length || !state.buttons) {
+            return;
+        }
+        observer.disconnect();
+        const { back, next } = state.buttons;
+        submits[0].parentElement.insertBefore(back, submits[0].parentElement.firstChild);
+        submits[0].after(next);
+        bar.remove();
+        state.buttons.submits = submits;
+        watchFormStepsSave(state, submits);
+        updateFormStepsNav(state);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    setTimeout(() => observer.disconnect(), 10000);
+}
+
+function showFormStep(state, index, { scroll = true } = {}) {
+    const visible = visibleStepIndexes(state);
+    if (!visible.length) {
+        return;
+    }
+    // A hidden step: the next one shown (or the one before, at the end).
+    if (!visible.includes(index)) {
+        index = visible.find((i) => i > index) ?? visible.filter((i) => i < index).pop() ?? visible[0];
+    }
+
+    state.current = index;
+    state.reached = Math.max(state.reached, index);
+
+    state.steps.forEach((step, i) => {
+        step.sections.forEach((section) => {
+            section.classList.toggle('d-none', i !== index);
+        });
+    });
+    updateFormStepsNav(state);
+
+    if (state.steps[index].review) {
+        renderFormStepsReview(state, index);
+    }
+
+    writeStepToUrl(state.steps[index].key, index === visible[0], state);
+
+    if (scroll) {
+        const top = state.nav.nav.getBoundingClientRect().top + window.scrollY - 80;
+        if (top < window.scrollY) {
+            window.scrollTo({ top, behavior: 'smooth' });
+        }
+    }
+}
+
+/**
+ * The steps' nodes, the "Step 2 of 4" line and the buttons, for the step shown
+ * (again when a choice shows or hides a step).
+ */
+function updateFormStepsNav(state) {
+    const index = state.current;
+    const visible = visibleStepIndexes(state);
+    if (!visible.length) {
+        return;
+    }
+
+    state.steps.forEach((step, i) => {
+        step.navItem.hidden = isFormStepHidden(step);
+        // Numbered among the steps shown: a hidden step leaves no gap (1, 2, 3, not 1, 2, 4).
+        const digit = step.navItem.querySelector('.lab-form-steps-digit');
+        if (digit && !step.navItem.hidden) {
+            digit.textContent = String(visible.indexOf(i) + 1);
+        }
+        step.navItem.classList.toggle('is-current', i === index);
+        step.navItem.classList.toggle('is-done', i !== index && (i < index || state.editing || i <= state.reached));
+        step.navItem.classList.toggle('is-optional', step.optional);
+        step.navButton.setAttribute('aria-current', i === index ? 'step' : 'false');
+        step.navSub.textContent = step.navItem.classList.contains('has-error')
+            ? 'Something is missing'
+            : (step.optional ? 'Optional' : '');
+    });
+
+    const position = Math.max(visible.indexOf(index), 0) + 1;
+    state.nav.compact.textContent = `Step ${position} of ${visible.length} · ${state.steps[index].label}`;
+
+    // Editing with the steps down the side: Save on every step (change one part, save).
+    const last = index === lastVisibleStep(state);
+    const saveHere = last || (state.side && state.editing);
+    state.buttons.back.classList.toggle('invisible', index === visible[0]);
+    state.buttons.next.classList.toggle('d-none', last);
+    state.buttons.next.classList.toggle('btn-primary', !saveHere);
+    state.buttons.next.classList.toggle('btn-outline-secondary', saveHere);
+    state.buttons.submits.forEach((button) => button.classList.toggle('d-none', !saveHere));
+}
+
+/**
+ * A step chosen in the steps: one before (or this one) opens; one further on
+ * opens when nothing is missing in the steps on the way (else the first of
+ * them opens, showing what is missing).
+ */
+function goToFormStep(state, index) {
+    if (index <= state.current) {
+        showFormStep(state, index);
+        return true;
+    }
+    const between = visibleStepIndexes(state).filter((i) => i >= state.current && i < index);
+    for (const i of between) {
+        if (formStepControls(state.steps[i]).some((el) => !el.checkValidity())) {
+            if (i !== state.current) {
+                showFormStep(state, i);
+            }
+            validateFormStep(state, i);
+            return false;
+        }
+        state.steps[i].navItem.classList.remove('has-error');
+    }
+    showFormStep(state, index);
+    return true;
+}
+
+function goToNextStep(state) {
+    if (!validateFormStep(state, state.current)) {
+        return false;
+    }
+    const visible = visibleStepIndexes(state);
+    const next = visible.find((i) => i > state.current);
+    if (next !== undefined) {
+        showFormStep(state, next);
+    } else {
+        // The steps after this one were hidden meanwhile: this is the last, Save shows.
+        updateFormStepsNav(state);
+    }
+    return true;
+}
+
+function goToPreviousStep(state) {
+    const visible = visibleStepIndexes(state);
+    const previous = visible.filter((i) => i < state.current).pop();
+    if (previous !== undefined) {
+        showFormStep(state, previous);
+    }
+}
+
+/** The fields someone can fill in a step (not hidden by a condition). */
+function formStepControls(step) {
+    return step.sections.flatMap((section) => [...section.querySelectorAll('input, select, textarea')])
+        .filter((el) => !el.disabled && el.type !== 'hidden' && !isHiddenInsideStep(el));
+}
+
+function isHiddenInsideStep(el) {
+    for (let node = el.parentElement; node && !node.classList?.contains('lab-form-section'); node = node.parentElement) {
+        if (node.style?.display === 'none' || node.classList?.contains('d-none')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Checks the step shown; marks what is missing and goes to the first one. */
+function validateFormStep(state, index) {
+    const step = state.steps[index];
+    const invalid = formStepControls(step).filter((el) => !el.checkValidity());
+    step.sections.forEach((section) => section.classList.toggle('was-validated', invalid.length > 0));
+    step.navItem.classList.toggle('has-error', invalid.length > 0);
+    updateFormStepsNav(state);
+    if (invalid.length) {
+        invalid[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        invalid[0].focus({ preventScroll: true });
+        return false;
+    }
+    step.sections.forEach((section) => section.classList.remove('was-validated'));
+    return true;
+}
+
+/** Save pressed with a field missing in another step: open that step. */
+function openStepOfFirstInvalid(state) {
+    for (const index of visibleStepIndexes(state)) {
+        if (formStepControls(state.steps[index]).some((el) => !el.checkValidity())) {
+            showFormStep(state, index);
+            validateFormStep(state, index);
+            return true;
+        }
+    }
+    return false;
+}
+
+/** The server named a field: open its step. */
+function openStepOfFirstError(state) {
+    const invalid = state.formElement.querySelector('.is-invalid, [aria-invalid="true"]');
+    const section = invalid?.closest('.lab-form-section');
+    const index = section ? state.steps.findIndex((step) => step.sections.includes(section)) : -1;
+    if (index >= 0) {
+        state.steps[index].navItem.classList.add('has-error');
+    }
+    if (index >= 0 && index !== state.current) {
+        state.reached = Math.max(state.reached, index);
+        showFormStep(state, index);
+        invalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+        updateFormStepsNav(state);
+    }
+}
+
+/* ---- Review: what the steps before hold, each with Edit ---- */
+
+function renderFormStepsReview(state, reviewIndex) {
+    const host = state.steps[reviewIndex].sections[0].querySelector('.lab-form-section-body')
+        || state.steps[reviewIndex].sections[0];
+    host.querySelector(':scope > .lab-form-steps-review')?.remove();
+
+    const review = document.createElement('div');
+    review.className = 'col-12 lab-form-steps-review';
+    const fieldsBySection = formStepsFieldsBySection(state.formMeta);
+
+    visibleStepIndexes(state).filter((i) => i < reviewIndex).forEach((index) => {
+        const step = state.steps[index];
+        const card = document.createElement('div');
+        card.className = 'lab-form-steps-review-step';
+        const head = document.createElement('div');
+        head.className = 'd-flex align-items-center justify-content-between mb-1';
+        const title = document.createElement('div');
+        title.className = 'fw-semibold';
+        title.textContent = step.label;
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'btn btn-sm btn-link p-0 text-decoration-none';
+        edit.innerHTML = '<i class="fas fa-fw fa-pen"></i> Edit';
+        edit.addEventListener('click', () => showFormStep(state, index));
+        head.append(title, edit);
+        card.appendChild(head);
+
+        const list = document.createElement('dl');
+        list.className = 'row small mb-0';
+        step.sectionIds.forEach((sectionId) => {
+            (fieldsBySection.get(sectionId) || []).forEach((field) => {
+                const shown = formStepsDisplayValue(state.formElement, field);
+                if (shown === null) {
+                    return;
+                }
+                const dt = document.createElement('dt');
+                dt.className = 'col-sm-4 fw-normal text-body-secondary';
+                dt.textContent = field.label || field.id;
+                const dd = document.createElement('dd');
+                dd.className = 'col-sm-8 mb-1 text-break';
+                // A repeater: a line for each row (each as text, never as HTML).
+                if (Array.isArray(shown)) {
+                    shown.forEach((text) => {
+                        const line = document.createElement('div');
+                        line.textContent = text;
+                        dd.appendChild(line);
+                    });
+                } else if (shown && typeof shown === 'object' && 'color' in shown) {
+                    // A colour: a dot of it (only a #rrggbb value is used as a colour) and its code.
+                    const swatch = document.createElement('span');
+                    swatch.className = 'd-inline-flex align-items-center gap-2';
+                    const dot = document.createElement('span');
+                    dot.style.cssText = 'display:inline-block;width:1rem;height:1rem;border-radius:50%;border:1px solid rgba(0,0,0,.18)';
+                    if (/^#[0-9a-f]{6}$/i.test(shown.color)) {
+                        dot.style.backgroundColor = shown.color;
+                    }
+                    swatch.append(dot, document.createTextNode(shown.color));
+                    dd.appendChild(swatch);
+                } else {
+                    dd.textContent = shown;
+                }
+                list.append(dt, dd);
+            });
+        });
+        if (!list.children.length) {
+            const none = document.createElement('div');
+            none.className = 'small text-body-secondary';
+            none.textContent = 'Nothing filled in.';
+            card.appendChild(none);
+        } else {
+            card.appendChild(list);
+        }
+        review.appendChild(card);
+    });
+
+    host.insertBefore(review, host.firstChild);
+}
+
+/** Section id → its fields (the fields after a section, until the next one). */
+function formStepsFieldsBySection(formMeta) {
+    const map = new Map();
+    let current = null;
+    (formMeta.fields || []).forEach((field) => {
+        if (field?.type === 'section') {
+            current = String(field.id);
+            map.set(current, []);
+        } else if (current && field?.type !== 'hidden' && field?.type !== 'spacer' && field?.label) {
+            map.get(current).push(field);
+        }
+    });
+    return map;
+}
+
+/** What a field holds, as the person reads it (a repeater: a line per row); null: leave it out (hidden or empty). */
+function formStepsDisplayValue(formElement, field) {
+    const name = CSS.escape(field.id);
+    const scope = formElement;
+
+    // A password is never shown (by its schema type, so the eye button can't reveal it here).
+    if (field.type === 'password') {
+        const typed = [...scope.querySelectorAll(`[name="${name}"]`)].some((el) => el.value !== '');
+        return typed ? '••••••••' : null;
+    }
+
+    if (field.type === 'repeater') {
+        const container = scope.querySelector(`[data-repeater-for="${name}"]`);
+        if (!container || isHiddenInsideStep(container)) {
+            return null;
+        }
+        const lines = [...container.querySelectorAll('.lab-repeater-row')]
+            .map((row) => formStepsRowText(row, field)).filter(Boolean);
+        return lines.length ? lines : null;
+    }
+
+    const controls = [...scope.querySelectorAll(`[name="${name}"], [name="${name}[]"]`)]
+        .filter((el) => el.type !== 'hidden');
+    if (!controls.length || controls.every((el) => isHiddenInsideStep(el) || el.closest('[style*="display: none"]'))) {
+        return null;
+    }
+    const first = controls[0];
+    const labelOf = (el) => scope.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent?.trim() || el.value;
+
+    if (first.type === 'checkbox' && controls.length === 1 && !field.options && !field.optionsFrom) {
+        return first.checked ? 'Yes' : 'No';
+    }
+    if (first.type === 'checkbox' || first.type === 'radio') {
+        const chosen = controls.filter((el) => el.checked).map(labelOf);
+        return chosen.length ? chosen.join(', ') : null;
+    }
+    if (first.tagName === 'SELECT') {
+        const text = [...first.selectedOptions].map((o) => o.textContent.trim()).filter(Boolean).join(', ');
+        return first.value === '' ? null : text || null;
+    }
+    if (first.type === 'file') {
+        return first.files?.length ? [...first.files].map((f) => f.name).join(', ') : null;
+    }
+    if (first.type === 'color') {
+        return first.value ? { color: String(first.value) } : null; // drawn as a dot by renderFormStepsReview()
+    }
+    const value = String(first.value || '').trim();
+    if (!value) {
+        return null;
+    }
+    if (first.type === 'datetime-local' || first.type === 'date') {
+        const date = new Date(first.type === 'date' ? `${value}T00:00` : value);
+        if (!Number.isNaN(date.getTime())) {
+            return first.type === 'date'
+                ? date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+                : date.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+        }
+    }
+    return value.length > 160 ? `${value.slice(0, 157)}…` : value;
+}
+
+/** One repeater row in a line: "Standard · Price, ₹: 600 · Who it's for: Adults" (what is empty or left at its default isn't said). */
+function formStepsRowText(row, field) {
+    const parts = [];
+    (field.fields || []).forEach((sub) => {
+        const el = sub?.id && sub.type !== 'hidden' ? row.querySelector(`[data-repeater-field="${CSS.escape(sub.id)}"]`) : null;
+        if (!el || el.disabled) {
+            return;
+        }
+        if (el.type === 'checkbox') {
+            if (el.checked) {
+                parts.push(sub.label || sub.id);
+            }
+            return;
+        }
+        const value = String(el.value ?? '').trim();
+        if (value === '' || (sub.default !== undefined && value === String(sub.default))) {
+            return;
+        }
+        const shown = el.tagName === 'SELECT' ? (el.selectedOptions[0]?.textContent.trim() || value) : value;
+        // The first one names the row (e.g. the ticket's name): no label.
+        parts.push(parts.length ? `${sub.label || sub.id}: ${shown}` : shown);
+    });
+    return parts.join(' · ');
+}
+
+/* ---- The step in the address: ?step=tickets ---- */
+
+/**
+ * A steps form in a window (modal) keeps its step to itself: the page behind it has its own
+ * address (a table there sends every query parameter it doesn't know to its data_url).
+ */
+function formStepsInModal(state) {
+    return state?.formMeta?.renderMode === 'modal' || Boolean(state?.formElement?.closest?.('.modal'));
+}
+
+function stepIndexFromUrl(state) {
+    if (formStepsInModal(state)) {
+        return null;
+    }
+    try {
+        const key = new URL(window.location.href).searchParams.get('step');
+        const index = key ? state.steps.findIndex((step) => step.key === key) : -1;
+        return index >= 0 ? index : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function writeStepToUrl(key, isFirst, state = null) {
+    if (formStepsInModal(state)) {
+        return;
+    }
+    try {
+        const url = new URL(window.location.href);
+        if (isFirst) {
+            url.searchParams.delete('step');
+        } else {
+            url.searchParams.set('step', key);
+        }
+        const next = url.pathname + url.search + url.hash;
+        if (next !== window.location.pathname + window.location.search + window.location.hash) {
+            history.replaceState(history.state, '', next);
+        }
+    } catch (e) {
+        // The address stays as it is.
+    }
+}
+
+/* ---- Creating: what was typed, kept on this browser until saved ---- */
+
+/** Each person's (data-viewer) and each page's own (its address, e.g. under one parent). */
+function formStepsDraftKey(state) {
+    return `${FORM_STEPS_DRAFT_PREFIX}${state.formElement.dataset.viewer}:${window.location.pathname}:${state.formElement.id}`;
+}
+
+/** The schema's password fields: never kept or shown, also while shown as text (eye button). */
+function formStepsPasswordNames(state) {
+    return new Set((state.formMeta?.fields || []).filter((f) => f?.type === 'password').map((f) => f.id));
+}
+
+function formStepsDraftControls(state) {
+    const passwords = formStepsPasswordNames(state);
+    return [...state.formElement.querySelectorAll('input[name], select[name], textarea[name]')]
+        .filter((el) => el.type !== 'hidden' && el.type !== 'file' && el.type !== 'password'
+            && !passwords.has(el.name.replace(/\[\]$/, ''))
+            && !el.closest('.lab-repeater') && el.name !== 'form_id');
+}
+
+/** The fields the page filled in itself (its formData): a draft never replaces them. */
+function formStepsPageFilled(state) {
+    let data = {};
+    try {
+        data = JSON.parse(state.formElement.__pageFormData || state.formElement.dataset.formData || '{}') || {};
+    } catch (e) {
+        data = {};
+    }
+    return new Set(Object.keys(data).filter((key) => {
+        const value = data[key];
+        return value !== null && value !== '' && !(Array.isArray(value) && value.length === 0);
+    }));
+}
+
+function bindFormStepsDraft(state) {
+    const save = () => {
+        if (state.draftDone) {
+            return;
+        }
+        clearTimeout(state.draftTimer);
+        state.draftTimer = setTimeout(() => {
+            if (state.draftDone) {
+                return;
+            }
+            const values = {};
+            formStepsDraftControls(state).forEach((el) => {
+                if (el.type === 'checkbox' || el.type === 'radio') {
+                    if (el.checked) {
+                        (values[el.name] = values[el.name] || []).push(el.value);
+                    } else if (!(el.name in values)) {
+                        values[el.name] = [];
+                    }
+                } else {
+                    values[el.name] = el.value;
+                }
+            });
+            try {
+                window.localStorage.setItem(formStepsDraftKey(state), JSON.stringify({ at: Date.now(), step: state.steps[state.current]?.key, values }));
+            } catch (e) {
+                // Storage blocked: nothing is kept, the form still works.
+            }
+        }, 400);
+    };
+    state.formElement.addEventListener('input', save);
+    state.formElement.addEventListener('change', save);
+}
+
+function restoreFormStepsDraft(state) {
+    let draft = null;
+    try {
+        draft = JSON.parse(window.localStorage.getItem(formStepsDraftKey(state)) || 'null');
+    } catch (e) {
+        draft = null;
+    }
+    if (!draft?.values || Date.now() - (draft.at || 0) > 30 * 24 * 3600 * 1000) {
+        return;
+    }
+
+    const pageFilled = formStepsPageFilled(state);
+    formStepsDraftControls(state).forEach((el) => {
+        if (!(el.name in draft.values) || pageFilled.has(el.name.replace(/\[\]$/, ''))) {
+            return;
+        }
+        const value = draft.values[el.name];
+        if (el.type === 'checkbox' || el.type === 'radio') {
+            el.checked = Array.isArray(value) && value.includes(el.value);
+        } else if (typeof value === 'string') {
+            el.value = value;
+        }
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    // Filled steps up to where they were stay open.
+    const stepIndex = state.steps.findIndex((step) => step.key === draft.step);
+    if (stepIndex > 0) {
+        state.reached = stepIndex;
+        if (stepIndexFromUrl(state) === null) {
+            writeStepToUrl(draft.step, false, state);
+        }
+    }
+
+    const note = document.createElement('div');
+    note.className = 'col-12 alert alert-info small py-2 mb-0 d-flex align-items-center justify-content-between gap-2 lab-form-steps-draft';
+    note.innerHTML = '<span><i class="fas fa-fw fa-clock-rotate-left"></i> Continued where you left off.</span>';
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'btn btn-sm btn-link p-0 text-decoration-none';
+    reset.textContent = 'Start over';
+    reset.addEventListener('click', () => {
+        clearFormStepsDraft(state);
+        writeStepToUrl('', true, state);
+        window.location.reload();
+    });
+    note.appendChild(reset);
+    state.nav.nav.after(note);
+}
+
+/** Saved (or Start over): forget it, and keep a pending write from bringing it back. */
+function clearFormStepsDraft(state) {
+    clearTimeout(state.draftTimer);
+    state.draftDone = true;
+    try {
+        window.localStorage.removeItem(formStepsDraftKey(state));
+    } catch (e) {
+        // Nothing kept.
+    }
+}
 
 ;/* ---- js/form/form.js ---- */
 let dtpOption
@@ -4266,8 +5867,10 @@ async function returnToPreferredInboxDetail(detailContext, overrides = {}) {
  * Fields shown only while another field has a value:
  *   {"id": "pass_price", ..., "showWhen": {"field": "is_paid", "equals": true}}
  * A checkbox compares its ticked state (true / false), other fields their value
- * ("equals" may be a list: any of them). Edit / create follow the input as it
- * changes; view mode uses the record's value. Hidden fields keep their value.
+ * ("equals" may be a list: any of them); a group of checkboxes matches when any
+ * box ticked is one of them (e.g. "equals": "venue" with features venue and
+ * schedule ticked). Edit / create follow the input as it changes; view mode
+ * uses the record's value. Hidden fields keep their value.
  */
 function applyFieldVisibility(formElement, formMeta) {
     const rules = (formMeta?.fields || []).filter((field) => field?.showWhen?.field && field._domId);
@@ -4289,19 +5892,24 @@ function applyFieldVisibility(formElement, formMeta) {
         if (!inputs.length) {
             return record?.[name];
         }
-        if (inputs[0].type === 'checkbox' && inputs.length === 1) {
+        if (inputs[0].type === 'checkbox' && inputs.length === 1 && !inputs[0].name.endsWith('[]')) {
             return inputs[0].checked;
         }
-        if (inputs[0].type === 'radio' || inputs[0].type === 'checkbox') {
+        if (inputs[0].type === 'checkbox') {
+            return inputs.filter((el) => el.checked).map((el) => el.value);
+        }
+        if (inputs[0].type === 'radio') {
             return inputs.find((el) => el.checked)?.value ?? null;
         }
         return inputs[0].value;
     };
     const matches = (value, expected) => {
         const list = Array.isArray(expected) ? expected : [expected];
+        // A group of checkboxes (or a record's list): any of its values.
+        const values = Array.isArray(value) ? value : [value];
         return list.some((want) => (typeof want === 'boolean'
-            ? Boolean(value === true || value === 1 || value === '1' || value === 'true') === want
-            : String(value ?? '') === String(want)));
+            ? (Array.isArray(value) ? value.length > 0 : Boolean(value === true || value === 1 || value === '1' || value === 'true')) === want
+            : values.some((one) => String(one ?? '') === String(want))));
     };
     // A field shows when its condition holds and the field it depends on shows too
     // (e.g. "Valid from" needs "Valid", which is hidden for a physical item).
@@ -4640,6 +6248,9 @@ function appendViewModeActions(container, formMeta, formElement) {
     }
 
     if (formMeta.allowEdit) {
+        // "modes.view.editUrl" (opt-in): Edit opens the record's own edit page ("{uid}": this
+        // record), e.g. a venue edited beside its live seat plan; else the form turns to edit here.
+        const editUrl = resolveModeConfig(formMeta).editUrl;
         container.appendChild(
             createHeaderIconButton(
                 'fas fa-pencil-alt',
@@ -4647,6 +6258,10 @@ function appendViewModeActions(container, formMeta, formElement) {
                 'btn btn-sm btn-link text-dark text-decoration-none d-inline-flex align-items-center gap-1 px-0',
                 (event) => {
                     event.preventDefault();
+                    if (editUrl) {
+                        window.location.href = String(editUrl).replace('{uid}', encodeURIComponent(entityUid));
+                        return;
+                    }
                     switchFormMode(formElement, 'edit', formMeta);
                 }
             )
@@ -4737,6 +6352,9 @@ async function setupForm(formElement) {
         ? transportConfig.endpoint.replace('{uid}', formElement.dataset.entityUid || '')
         : null;
     formElement.__formMeta = formMeta;
+    // This form element itself (not saved with the settings): another form with the same id on the
+    // page (e.g. an "Add a venue" form above a venue's record) must not be the one filled in.
+    Object.defineProperty(formMeta, 'formElement', { value: formElement, enumerable: false, configurable: true, writable: true });
 
     const renderMode = formElement.dataset.renderMode || formMeta.renderMode || 'default';
     formMeta.renderMode = renderMode;
@@ -4745,6 +6363,10 @@ async function setupForm(formElement) {
         await renderFormForModal(formElement, formMeta);
         applyFieldVisibility(formElement, formMeta);
         bindDynamicFormSubmit(formElement, formMeta);
+        // "layout": "steps" in a window too (e.g. New event from a table).
+        if (typeof setupFormSteps === 'function') {
+            setupFormSteps(formElement, formMeta);
+        }
         appendFormSchemaLabel(formElement, formMeta);
         return formMeta;
     }
@@ -4940,6 +6562,10 @@ async function setupForm(formElement) {
 
     applyFieldVisibility(formElement, formMeta);
     bindDynamicFormSubmit(formElement, formMeta);
+    // "layout": "steps": one section (or group of sections) at a time (form-steps.js).
+    if (typeof setupFormSteps === 'function') {
+        setupFormSteps(formElement, formMeta);
+    }
     appendFormSchemaLabel(formElement, formMeta);
     return formMeta;
 }
@@ -5068,6 +6694,9 @@ async function renderFormForModal(formElement, formMeta) {
             field._renderIndex = index;
             field._domId = buildFieldDomId(formMeta, field, index);
             field.value = withFieldDefault(field, resolveFieldValue(field.id, formData, entityData), formMeta);
+            if (field.type === 'file' && field.currentImage) {
+                field._currentImageUrl = resolveFieldValue(field.currentImage, formData, entityData);
+            }
             if (isSectionField(field)) {
                 target = renderFormSection(field, formElement);
                 return;
@@ -5441,6 +7070,8 @@ async function handleDynamicFormSubmit(event, formMeta) {
         event.preventDefault();
         event.stopPropagation();
         form.classList.add(STYLE_CLASS.WAS_VALIDATED);
+        // A form in steps: open the step with the missing field.
+        form.__steps?.openInvalid();
         return;
     }
 
@@ -5532,7 +7163,8 @@ async function handleDynamicFormSubmit(event, formMeta) {
         // next — honor it before falling back to inbox/detail-view handling,
         // which only applies to entity-backed forms rendered inside a modal.
         // The page showing the result itself (it prevented "lab-form:submitted") keeps it: no reload.
-        const redirectUrl = result?.redirect_url || result?.response_schema?.data?.redirect_url
+        // Module APIs answer in the ApiResponse envelope, which arrives here as result.data.
+        const redirectUrl = result?.redirect_url || result?.data?.redirect_url || result?.response_schema?.data?.redirect_url
             || (pageLetsFormContinue ? resolveSuccessRedirect(formMeta, form, detailContext) : null);
         if (redirectUrl) {
             isRedirecting = true;
@@ -6886,7 +8518,9 @@ async function waitForImageCrops(form) {
  *               {"id": "phone", "type": "text", "label": "Phone", "meta": true}]}
  *
  * Every row has the group's "fields" (a meta field goes under the row's
- * "meta"). The value is the whole list, sent and received as
+ * "meta"). In card rows ("rowLabel") a field takes a third of the row on wide
+ * screens; "size": 12 (or 6) gives it the whole row (or half), and its
+ * "helperText" shows under it. The value is the whole list, sent and received as
  *   [{"uid": "…", "body": "…", "meta": {"phone": "…"}}, ...]
  * so a row removed here is removed on the server too. Rows that came from
  * the server keep their uid (or id). Used by business entity lists of rows
@@ -7053,6 +8687,9 @@ function renderRepeaterRow(field, row) {
     const grid = document.createElement('div');
     grid.classList.add('row', 'g-2', 'align-items-end');
     if (asCard) grid.classList.add('row-gap-3');
+    // Card rows: sub-fields with "more": true go under a "More options" link (open when one has a value).
+    const moreGrid = document.createElement('div');
+    moreGrid.classList.add('row', 'g-2', 'align-items-end', 'row-gap-3', 'mt-1', 'lab-repeater-more-fields');
 
     repeaterSubFields(field).forEach(sub => {
         // Hidden (e.g. the row's record id): kept and sent, not shown.
@@ -7065,6 +8702,7 @@ function renderRepeaterRow(field, row) {
             card.appendChild(hidden);
             return;
         }
+        const target = asCard && sub.more === true ? moreGrid : grid;
         const col = document.createElement('div');
         const id = `rep-${Math.random().toString(36).slice(2)}`;
         const control = repeaterControl(sub, repeaterCellValue(row, sub));
@@ -7129,11 +8767,15 @@ function renderRepeaterRow(field, row) {
                 help.textContent = sub.helperText;
                 col.appendChild(help);
             }
-            grid.appendChild(col);
+            target.appendChild(col);
             return;
         }
 
-        col.classList.add(...(asCard ? ['col-12', 'col-sm-6', 'col-lg-4'] : ['col-12', 'col-md']));
+        // Card rows: a third on wide screens, or the sub-field's own "size" (6: half, 12: the whole row).
+        const size = Number.isInteger(sub.size) && sub.size >= 1 && sub.size <= 12 ? sub.size : null;
+        col.classList.add(...(asCard
+            ? (size ? (size === 12 ? ['col-12'] : ['col-12', `col-sm-${size}`]) : ['col-12', 'col-sm-6', 'col-lg-4'])
+            : ['col-12', 'col-md']));
         label.classList.add('form-label', 'small', 'mb-1');
         if (sub.required || sub.requiredWhen?.field) {
             const star = document.createElement('span');
@@ -7144,7 +8786,13 @@ function renderRepeaterRow(field, row) {
             label.appendChild(star);
         }
         col.append(label, control);
-        grid.appendChild(col);
+        if (asCard && sub.helperText) {
+            const help = document.createElement('div');
+            help.classList.add('form-text', 'mt-1');
+            help.textContent = sub.helperText;
+            col.appendChild(help);
+        }
+        target.appendChild(col);
     });
 
     if (!asCard) {
@@ -7155,9 +8803,49 @@ function renderRepeaterRow(field, row) {
     }
 
     card.appendChild(grid);
+    if (moreGrid.children.length) {
+        const filled = [...moreGrid.querySelectorAll('[data-repeater-field]')]
+            .some(control => (control.type === 'checkbox' ? control.checked : String(control.value || '').trim() !== ''));
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'btn btn-link btn-sm p-0 mt-2 text-decoration-none lab-repeater-more';
+        const setOpen = (open) => {
+            moreGrid.hidden = !open;
+            toggle.setAttribute('aria-expanded', String(open));
+            const icon = document.createElement('i');
+            icon.className = `fas fa-fw fa-chevron-${open ? 'up' : 'down'} me-1`;
+            toggle.replaceChildren(icon, document.createTextNode(open ? 'Fewer options' : (field.moreLabel || 'More options')));
+        };
+        toggle.addEventListener('click', () => setOpen(moreGrid.hidden));
+        setOpen(filled);
+        card.append(toggle, moreGrid);
+    }
     applyRepeaterRowVisibility(field, card);
 
     return card;
+}
+
+/**
+ * A repeater's rows replaced by the ones given (e.g. a select option's "fill":
+ * a ready-made layout to start from). Returns false when the repeater isn't on the form.
+ */
+function setRepeaterRows(form, field, rows) {
+    const list = form?.querySelector(`[data-repeater-for="${CSS.escape(field.id)}"] .lab-repeater-rows`);
+    if (!list) {
+        return false;
+    }
+    list.replaceChildren(...repeaterRowsOf(rows).map(row => renderRepeaterRow(field, row)));
+    numberRepeaterRows(field, list);
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+
+    return true;
+}
+
+/** A repeater with something typed in any row (a choice left at its default doesn't count). */
+function repeaterHasInput(form, field) {
+    return [...(form?.querySelectorAll(`[data-repeater-for="${CSS.escape(field.id)}"] .lab-repeater-row`) || [])]
+        .some(row => [...row.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea')]
+            .some(control => String(control.value || '').trim() !== ''));
 }
 
 /** Card rows are numbered: "Guest 1", "Guest 2"… (again after one is removed). */
@@ -7308,6 +8996,16 @@ function loadRepeaterOptions(url) {
     return repeaterOptionsCache.get(url);
 }
 
+/** An "optionsFrom" address with its "with" fields' current values ({"venue": "venue_id"} → ?venue=12). */
+function repeaterOptionsUrlWith(optionsFrom, form) {
+    const url = new URL(optionsFrom.url, window.location.origin);
+    Object.entries(optionsFrom.with || {}).forEach(([param, fieldId]) => {
+        const control = form?.querySelector(`[name="${CSS.escape(String(fieldId))}"]`);
+        url.searchParams.set(param, control ? String(control.value ?? '') : '');
+    });
+    return url.pathname + url.search;
+}
+
 function repeaterControl(sub, value) {
     let control;
 
@@ -7320,7 +9018,8 @@ function repeaterControl(sub, value) {
         control.classList.add('form-select', 'form-select-sm');
         const empty = document.createElement('option');
         empty.value = '';
-        empty.textContent = '—';
+        // The field's placeholder names the empty choice (e.g. "Any seat"), else a dash.
+        empty.textContent = sub.placeholder || '—';
         control.appendChild(empty);
         const addOptions = (options) => (options || []).forEach(opt => {
             if (opt?.value === '' || opt?.value === null || opt?.value === undefined) {
@@ -7336,7 +9035,40 @@ function repeaterControl(sub, value) {
         if (sub.required) control.required = true;
 
         // "optionsFrom": {"url"}: loaded once per address, shared by every row.
-        if (sub.optionsFrom?.url) {
+        // "with": {"venue": "venue_id"} (opt-in): the address also carries those form fields'
+        // values (?venue=…), and the options load again when they change (the chosen one kept
+        // when it is still there), e.g. a pass's seats from the event's chosen venue.
+        if (sub.optionsFrom?.url && sub.optionsFrom.with && typeof sub.optionsFrom.with === 'object') {
+            // Only the last request's answer counts: an earlier one may come after it.
+            let asked = 0;
+            const reload = () => {
+                const turn = ++asked;
+                const form = control.closest('form');
+                const keep = control.value || String(value ?? '');
+                loadRepeaterOptions(repeaterOptionsUrlWith(sub.optionsFrom, form)).then(options => {
+                    if (turn !== asked || !control.isConnected) return;
+                    [...control.options].slice(1).forEach(option => option.remove());
+                    (options || []).forEach(opt => {
+                        if (opt?.value === '' || opt?.value === null || opt?.value === undefined) return;
+                        const option = document.createElement('option');
+                        option.value = String(opt.value);
+                        option.textContent = opt?.label ?? opt?.text ?? option.value;
+                        option.selected = keep === option.value;
+                        control.appendChild(option);
+                    });
+                });
+            };
+            // Once the row is in the form (its other fields drawn), then on each change of those fields.
+            setTimeout(() => {
+                const form = control.closest('form');
+                reload();
+                Object.values(sub.optionsFrom.with).forEach(fieldId => {
+                    form?.querySelectorAll(`[name="${CSS.escape(String(fieldId))}"]`).forEach(el => {
+                        el.addEventListener('change', () => { if (control.isConnected) reload(); });
+                    });
+                });
+            }, 0);
+        } else if (sub.optionsFrom?.url) {
             loadRepeaterOptions(sub.optionsFrom.url).then(addOptions);
         }
 
@@ -8138,13 +9870,17 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+    // Times added later (e.g. a list's "Load more" cards): call window.iqLocalTimeRun().
+    window.iqLocalTimeRun = run;
 })();
 
 ;/* ---- js/modal.js ---- */
 
 const DEFAULT_MODAL_OPTIONS = {}
 
-const labModal = new bootstrap.Modal('#labModal', {...DEFAULT_MODAL_OPTIONS})
+// Only on pages that have the shared modal (the sign-in and legal pages don't): Bootstrap throws
+// "Cannot read properties of undefined (reading 'backdrop')" for a modal that isn't there.
+const labModal = document.getElementById('labModal') ? new bootstrap.Modal('#labModal', {...DEFAULT_MODAL_OPTIONS}) : null
 const labModalHeader = document.getElementById('labModalHeader')
 const labModalBody = document.getElementById('labModalBody')
 const labModalFooter = document.getElementById('labModalFooter')
@@ -8154,7 +9890,7 @@ const labModalCancelBtn = document.getElementById('labModalCancelBtn')
 let activeSchemaFormModalState = null
 
 const labModalEl = document.getElementById('labModal')
-labModalEl.addEventListener('hidden.bs.modal', event => {
+labModalEl?.addEventListener('hidden.bs.modal', event => {
     // do something...
     activeSchemaFormModalState = null
     resetModalState()
@@ -8163,6 +9899,7 @@ labModalEl.addEventListener('hidden.bs.modal', event => {
 const modalDismissBtnEl = '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>'
 
 function resetModalState() {
+    if (!labModalEl) return // a page without the shared modal
     labModalHeader.innerHTML = ""
     labModalHeader.style.display = "none"
     labModalBody.innerHTML = "..."
@@ -8229,7 +9966,7 @@ function renderBasicModal(modalContent) {
             processModalActions(footer?.actions)
         }
     }
-    labModal.show()
+    labModal?.show()
 }
 
 function getCsrfToken() {
@@ -10692,6 +12429,11 @@ function getUserPersonalization(entityName) {
  * The record comes from the table's data_url ("{data_url}/{uid}") when it has one,
  * else the list row. After a form in a section saves, the record reloads in place
  * and the table refreshes.
+ *
+ * A section that changes the record itself (e.g. an html part with its own buttons)
+ * dispatches a bubbling "ui:record-changed" event: the record is fetched again and
+ * the form sections not being edited are drawn again from it (the section itself
+ * stays as it is), and the table refreshes.
  */
 
 /** Table schema's data_url record address: "{data_url}/{uid}" (query string kept last). */
@@ -10757,6 +12499,11 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
     const visible = sections.filter((section) => recordSectionVisible(section, record));
     contentContainer.innerHTML = '';
 
+    const formParts = [];
+    const reloadAll = () => {
+        renderRecordSections(contentContainer, schema, record, options);
+        refreshSectionTable(contentContainer);
+    };
     for (const section of visible) {
         const wrapper = document.createElement('section');
         wrapper.className = 'ui-record-section mb-3 pb-3 border-bottom';
@@ -10778,10 +12525,8 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
             } else if (section.component) {
                 await renderSectionComponent(body, section, record);
             } else if (section.form) {
-                await renderSectionForm(body, section, record, () => {
-                    renderRecordSections(contentContainer, schema, record, options);
-                    refreshSectionTable(contentContainer);
-                });
+                formParts.push({ body, section });
+                await renderSectionForm(body, section, record, reloadAll);
             }
         } catch (error) {
             console.error('Record section failed.', section, error);
@@ -10790,11 +12535,37 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
     }
 
     contentContainer.lastElementChild?.classList.remove('border-bottom', 'pb-3', 'mb-3');
+    watchRecordChanges(contentContainer, async () => {
+        const fresh = await loadSectionRecord(schema, record);
+        for (const { body, section } of formParts) {
+            const form = body.querySelector(TABLE_SELECTOR_DETAIL_FORM);
+            // A form being edited keeps what was typed.
+            if (!document.body.contains(body) || form?.dataset.formMode === 'edit') {
+                continue;
+            }
+            await renderSectionForm(body, section, fresh, reloadAll);
+        }
+        refreshSectionTable(contentContainer);
+    });
     if (typeof initializeDetailViewScripts === 'function') {
         initializeDetailViewScripts(contentContainer);
     }
 
     return true;
+}
+
+/** "ui:record-changed" from inside the panel: redraw its forms (a short pause, so clicks in a row fetch once). */
+function watchRecordChanges(contentContainer, redraw) {
+    contentContainer.__recordRedraw = redraw;
+    if (contentContainer.__recordWatched) {
+        return;
+    }
+    contentContainer.__recordWatched = true;
+    let timer = null;
+    contentContainer.addEventListener('ui:record-changed', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => contentContainer.__recordRedraw?.(), 700);
+    });
 }
 
 async function renderSectionHtml(body, section, record) {

@@ -69,6 +69,20 @@
 
     // Temporary compatibility alias for existing code paths.
     window.UI_SNACKBAR_CONFIG = window.USER_INTERFACE_CONFIG.snackbar;
+
+    // A form's own email or mobile box with Verify ("verify": "self", js/form/contact-field.js):
+    // where to ask what's theirs and verified, send a code and check it. Signed in, and only
+    // when the site offers it (the user-management module's Settings → Sign-in details).
+    // (Worked out first: Blade's json directive can't take a many-line expression.)
+    @php
+        $uiContactVerify = auth()->check() && \Illuminate\Support\Facades\Route::has('settings.contact.status') ? [
+            'status' => route('settings.contact.status'),
+            'code' => route('settings.contact.code'),
+            'verify' => route('settings.contact.verify.store'),
+            'merge' => route('settings', ['tab' => 'contact']),
+        ] : null;
+    @endphp
+    window.UI_CONTACT_VERIFY = @json($uiContactVerify);
 </script>
 
 {{-- Third-party JS (jQuery, Bootstrap, + DataTables/JSON Editor outside auth pages):
@@ -107,6 +121,10 @@
      <!-- Initialize Reverb -->
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            // The Reverb client is switched off (public/js/reverb.js is commented out).
+            if (typeof window.ReverbClient === 'undefined') {
+                return;
+            }
             // Initialize Reverb client
             window.reverb = new ReverbClient(window.REVERB_CONFIG);
             

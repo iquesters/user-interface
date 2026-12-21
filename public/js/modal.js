@@ -1,7 +1,9 @@
 
 const DEFAULT_MODAL_OPTIONS = {}
 
-const labModal = new bootstrap.Modal('#labModal', {...DEFAULT_MODAL_OPTIONS})
+// Only on pages that have the shared modal (the sign-in and legal pages don't): Bootstrap throws
+// "Cannot read properties of undefined (reading 'backdrop')" for a modal that isn't there.
+const labModal = document.getElementById('labModal') ? new bootstrap.Modal('#labModal', {...DEFAULT_MODAL_OPTIONS}) : null
 const labModalHeader = document.getElementById('labModalHeader')
 const labModalBody = document.getElementById('labModalBody')
 const labModalFooter = document.getElementById('labModalFooter')
@@ -11,7 +13,7 @@ const labModalCancelBtn = document.getElementById('labModalCancelBtn')
 let activeSchemaFormModalState = null
 
 const labModalEl = document.getElementById('labModal')
-labModalEl.addEventListener('hidden.bs.modal', event => {
+labModalEl?.addEventListener('hidden.bs.modal', event => {
     // do something...
     activeSchemaFormModalState = null
     resetModalState()
@@ -20,6 +22,7 @@ labModalEl.addEventListener('hidden.bs.modal', event => {
 const modalDismissBtnEl = '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>'
 
 function resetModalState() {
+    if (!labModalEl) return // a page without the shared modal
     labModalHeader.innerHTML = ""
     labModalHeader.style.display = "none"
     labModalBody.innerHTML = "..."
@@ -86,7 +89,7 @@ function renderBasicModal(modalContent) {
             processModalActions(footer?.actions)
         }
     }
-    labModal.show()
+    labModal?.show()
 }
 
 function getCsrfToken() {

@@ -140,7 +140,8 @@ class BulkActionsManager {
      * Update bulk actions UI based on selection count
      */
     updateUI(count) {
-        if (!this.bulkActionsContainer || !this.selectionCountBadge || !this.selectHint || !this.clearSelectionBtn) return;
+        // The hint is only there with bulk actions on: the count and Clear work without it.
+        if (!this.bulkActionsContainer || !this.selectionCountBadge || !this.clearSelectionBtn) return;
 
         if (count > 0) {
             // Show bulk actions, count badge, and clear button
@@ -149,7 +150,7 @@ class BulkActionsManager {
             this.clearSelectionBtn.classList.remove('d-none');
              
             // Hide select hint
-            this.selectHint.classList.add('d-none');
+            this.selectHint?.classList.add('d-none');
 
             const countSpan = this.selectionCountBadge.querySelector('.selected-count');
             if (countSpan) {
@@ -164,7 +165,7 @@ class BulkActionsManager {
             this.clearSelectionBtn.classList.add('d-none');
              
             // Show select hint
-            this.selectHint.classList.remove('d-none');
+            this.selectHint?.classList.remove('d-none');
 
             const countSpan = this.selectionCountBadge.querySelector('.selected-count');
             if (countSpan) {

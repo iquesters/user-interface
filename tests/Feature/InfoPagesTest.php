@@ -53,6 +53,17 @@ class InfoPagesTest extends TestCase
         $this->get('/help')->assertSee('href="https://example.com/terms"', false);
     }
 
+    public function test_an_app_with_its_own_public_website_sends_the_pages_there(): void
+    {
+        // The admin site (host.shoz.in) of an app whose people use another site (shoz.in).
+        ConfProvider::from(Module::FOUNDATION)->update(['public_site_url' => 'https://shoz.example']);
+        ConfProvider::forget();
+
+        $this->get('/terms-conditions')->assertRedirect('https://shoz.example/terms-conditions');
+        $this->get('/privacy-policy')->assertRedirect('https://shoz.example/privacy-policy');
+        $this->get('/help')->assertRedirect('https://shoz.example/help');
+    }
+
     public function test_external_urls_must_be_http_links(): void
     {
         $this->expectException(ValidationException::class);

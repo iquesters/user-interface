@@ -3,15 +3,15 @@
 namespace Iquesters\UserInterface\Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Iquesters\UserInterface\Tests\TestCase;
+use Iquesters\Foundation\Support\Uid;
 
 class FormListTest extends TestCase
 {
     public function test_form_list_renders_when_schema_is_an_array(): void
     {
         DB::table('form_schemas')->insert([
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'slug' => 'demo-form',
             'name' => 'Demo Form',
             'description' => 'Demo',

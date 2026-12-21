@@ -2,10 +2,10 @@
 
 namespace Iquesters\UserInterface\Tests\Feature;
 
-use Illuminate\Support\Str;
 use Iquesters\UserInterface\Models\FormSchema;
 use Iquesters\UserInterface\Models\TableSchema;
 use Iquesters\UserInterface\Tests\TestCase;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * The list page answers its record URLs too
@@ -17,7 +17,7 @@ class ListPageUrlTest extends TestCase
     private function table(): TableSchema
     {
         return TableSchema::create([
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'slug' => 'demo-table',
             'name' => 'Demo',
             'description' => 'Demo list',
@@ -82,7 +82,7 @@ class ListPageUrlTest extends TestCase
     {
         // List page URLs name the form by uid; pages and schemas by slug.
         $form = FormSchema::create([
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'slug' => 'demo-form',
             'name' => 'Demo form',
             'description' => 'Demo',

@@ -9,6 +9,8 @@
 
     <!-- CSRF Token -->
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{-- Who is signed in: forms built in the browser (e.g. in a window) keep drafts per person. --}}
+    @auth<meta name="iq-viewer" content="{{ auth()->id() }}">@endauth
 
     @auth
         @if (class_exists(\Iquesters\UserManagement\Helpers\LoginHelper::class))
