@@ -1089,6 +1089,9 @@ async function loadDetailComponent(rightPanelEle, schema, data, options = {}) {
     // Assemble the panel
     rightPanelEle.appendChild(header);
     rightPanelEle.appendChild(contentContainer);
+    if (typeof addRecordHistoryTab === 'function') {
+        addRecordHistoryTab(rightPanelEle, contentContainer, schema, data);
+    }
     
     try {
         const detailConfig = resolveDetailConfig(schema);

@@ -41,6 +41,21 @@ with a content hash).
 The URLs carry a version (`?v=` from the file's modification time) and point at the published copy
 in `public/vendor/userinterface` when it is current, otherwise at `/module-assets/userinterface/...`.
 
+## Calling the API from a page
+
+A page is signed in by its session; there is no token in it. `apiClient` (`public/js/api-client.js`)
+sends the session cookie and the CSRF token by itself. With your own `fetch()`:
+
+```js
+fetch(entityApiUrl('entity/list/things'), {
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', ...uiCsrfHeaders() },
+});
+```
+
+An `/api` route outside foundation's `ModuleApi` needs Sanctum's `EnsureFrontendRequestsAreStateful`
+to accept the session. `uiSessionEndedMessage(status)` gives the words for a session that is over (401, 419).
+
 ## Tooling
 
 Node 18+, no npm dependencies:

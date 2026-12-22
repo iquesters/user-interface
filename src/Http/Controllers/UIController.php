@@ -4,8 +4,8 @@ namespace Iquesters\UserInterface\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\Log;
 use Iquesters\Foundation\Models\MasterData;
+use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\UserInterface\Models\TableSchema;
 
@@ -22,7 +22,7 @@ class UIController extends Controller
     {
         try {
             $this->logMethodStart("table_schema_id={$table_schema_id}");
-            Log::info('In UIController list method', [
+            static::logDebug('In UIController list method', [
                 'table_schema_id' => $table_schema_id,
             ]);
 
@@ -33,7 +33,7 @@ class UIController extends Controller
             return view('userinterface::ui.list', compact('table_schema'));
         } catch (\Throwable $th) {
             $this->logError('List failed: '.$th->getMessage());
-            Log::error('Error in list method', [
+            static::logError('Error in list method', [
                 'error' => $th->getMessage(),
             ]);
 
@@ -45,7 +45,7 @@ class UIController extends Controller
     {
         try {
             $this->logMethodStart("form_schema_id={$form_schema_id}, entity_uid={$entity_uid}");
-            Log::info('In UIController view method', [
+            static::logDebug('In UIController view method', [
                 'form_schema_id' => $form_schema_id,
                 'entity_uid' => $entity_uid,
                 'request' => $request->all(),
@@ -56,7 +56,7 @@ class UIController extends Controller
             return view('userinterface::ui.form.view', compact('form_schema_id', 'entity_uid'));
         } catch (\Throwable $th) {
             $this->logError('View failed: '.$th->getMessage());
-            Log::error('UIController@view failed', [
+            static::logError('UIController@view failed', [
                 'form_schema_id' => $form_schema_id,
                 'entity_uid' => $entity_uid,
                 'exception' => $th,
@@ -71,11 +71,11 @@ class UIController extends Controller
     {
         try {
             $this->logMethodStart("form_schema_id={$form_schema_id}, entity_uid={$entity_uid}");
-            Log::info('In UIController edit method', [
+            static::logDebug('In UIController edit method', [
                 'form_schema_id' => $form_schema_id,
                 'entity_uid' => $entity_uid,
             ]);
-            Log::debug('Request', [
+            static::logDebug('Request', [
                 'request' => $request->all(),
             ]);
 
@@ -84,7 +84,7 @@ class UIController extends Controller
             return view('userinterface::ui.form.edit', compact('form_schema_id', 'entity_uid'));
         } catch (\Throwable $th) {
             $this->logError('Edit failed: '.$th->getMessage());
-            Log::error('UIController@edit failed', [
+            static::logError('UIController@edit failed', [
                 'exception' => $th,
             ]);
 
@@ -96,7 +96,7 @@ class UIController extends Controller
     {
         try {
             $this->logMethodStart("form_schema_id={$form_schema_id}, entity_uid={$entity_uid}");
-            Log::info('In UIController delete method', [
+            static::logDebug('In UIController delete method', [
                 'form_schema_id' => $form_schema_id,
                 'entity_uid' => $entity_uid,
             ]);
@@ -106,7 +106,7 @@ class UIController extends Controller
             return view('userinterface::ui.form.view', compact('form_schema_id', 'entity_uid'));
         } catch (\Throwable $th) {
             $this->logError('Delete failed: '.$th->getMessage());
-            Log::error('UIController@delete failed', [
+            static::logError('UIController@delete failed', [
                 'exception' => $th,
             ]);
 
@@ -118,9 +118,10 @@ class UIController extends Controller
     {
         try {
             $this->logMethodStart();
-            $themes = MasterData::where('parent_id', 4)
-                ->where('status', 'active')
-                ->get(['id', 'key', 'value']);
+            // The theme list by its name (its row number differs from one install to another).
+            $themes = collect(MasterList::choices('theme', ['current_theme']))
+                ->map(fn (string $label, string $key) => (object) ['key' => $key, 'value' => $label])
+                ->values();
 
             $themeMasterData = MasterData::where('key', 'current_theme')->first();
 

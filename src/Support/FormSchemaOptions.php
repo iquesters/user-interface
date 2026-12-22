@@ -2,20 +2,22 @@
 
 namespace Iquesters\UserInterface\Support;
 
-use Iquesters\Foundation\Models\MasterData;
+use Iquesters\Foundation\Support\MasterList;
 
 /**
- * Fills in select/radio/checkbox options that a form schema loads from data
- * instead of listing them, when the schema is served to the browser.
+ * Fills in the options a form takes from master data instead of listing them, when the form
+ * is served: a choice an admin adds, renames or hides is in every form the next time it is
+ * opened. Every field, also inside guest cards (repeaters), sections and steps.
  *
  *   "optionsFrom": {
- *       "master_data": "theme",          // active children of this master data key
- *       "exclude": ["current_theme"],    // optional: child keys to leave out
+ *       "master_data": "theme",          // the choices of this master data list, in its order
+ *       "exclude": ["current_theme"],    // optional: choices to leave out
  *       "empty": "Application default"   // optional: first option with value ""
  *   }
  *
- * Each option is {value: child key, label: child value}. Fields that already
- * list "options" are left alone.
+ * In PHP: ['id' => 'gender', 'type' => 'select'] + MasterList::from('gender'). A form an API
+ * sends itself (the app, shoz.in) goes through expand() too. Fields that already list
+ * "options" are left alone, and so is an "optionsFrom" with a "url" (the browser asks it).
  */
 final class FormSchemaOptions
 {
@@ -24,16 +26,24 @@ final class FormSchemaOptions
      */
     public static function expand(mixed $schema): mixed
     {
-        if (is_object($schema) && isset($schema->fields) && is_array($schema->fields)) {
-            foreach ($schema->fields as $field) {
-                if (is_object($field) && ! empty($field->optionsFrom) && empty($field->options)) {
-                    $field->options = self::resolve((array) $field->optionsFrom);
+        if (is_object($schema)) {
+            $source = isset($schema->optionsFrom) ? (array) $schema->optionsFrom : [];
+            if (! empty($source['master_data']) && empty($schema->options)) {
+                $schema->options = self::resolve($source);
+            }
+            foreach (get_object_vars($schema) as $key => $value) {
+                if ($key !== 'options' && (is_object($value) || is_array($value))) {
+                    $schema->{$key} = self::expand($value);
                 }
             }
-        } elseif (is_array($schema) && isset($schema['fields']) && is_array($schema['fields'])) {
-            foreach ($schema['fields'] as $index => $field) {
-                if (is_array($field) && ! empty($field['optionsFrom']) && empty($field['options'])) {
-                    $schema['fields'][$index]['options'] = self::resolve((array) $field['optionsFrom']);
+        } elseif (is_array($schema)) {
+            $source = is_array($schema['optionsFrom'] ?? null) ? $schema['optionsFrom'] : [];
+            if (! empty($source['master_data']) && empty($schema['options'])) {
+                $schema['options'] = self::resolve($source);
+            }
+            foreach ($schema as $key => $value) {
+                if ($key !== 'options' && (is_object($value) || is_array($value))) {
+                    $schema[$key] = self::expand($value);
                 }
             }
         }
@@ -44,27 +54,10 @@ final class FormSchemaOptions
     /** @return list<array{value: string, label: string}> */
     public static function resolve(array $source): array
     {
-        $options = [];
+        $options = isset($source['empty']) ? [['value' => '', 'label' => (string) $source['empty']]] : [];
 
-        if (isset($source['empty'])) {
-            $options[] = ['value' => '', 'label' => (string) $source['empty']];
-        }
-
-        if (! empty($source['master_data'])) {
-            $parentId = MasterData::where('key', $source['master_data'])->where('status', 'active')->value('id');
-
-            if ($parentId) {
-                MasterData::where('parent_id', $parentId)
-                    ->where('status', 'active')
-                    ->whereNotIn('key', (array) ($source['exclude'] ?? []))
-                    ->orderBy('value')
-                    ->get(['key', 'value'])
-                    ->each(function ($row) use (&$options) {
-                        $options[] = ['value' => (string) $row->key, 'label' => (string) ($row->value ?? $row->key)];
-                    });
-            }
-        }
-
-        return $options;
+        return empty($source['master_data'])
+            ? $options
+            : [...$options, ...MasterList::options((string) $source['master_data'], (array) ($source['exclude'] ?? []))];
     }
 }

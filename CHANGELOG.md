@@ -5,6 +5,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Changed (22 Dec): help and privacy pages
+- They name Settings > **Your data & account** (download my data, delete account).
+
+### Added (22 Dec): History tab
+- **`"history": true` in a table schema adds a History tab to its records**, for people who may read the activity log (`js/table/table-record-history.js`). `"history": "orders"` when the entity has another name than the table.
+
+### Changed (22 Dec): 0 = the system (team rule)
+- **`created_by` / `updated_by` are a user's id, `0` for the system (a seeder, a job, a visitor not signed in), and empty only when our code forgot to say who**, so a mistake can be found (foundation `Support\Author`). Migration `2026_12_22_000009_user_interface_authors_zero_is_system`: the columns are nullable with no default and no foreign key to users, and the rows that were empty, which meant the system, become 0.
+
+### Security (22 Dec)
+- **No API token in the pages** (`layouts/common/head.blade.php`, `api-client.js`, `form.js`): every admin page printed a full-rights token (`<meta name="sanctum-token">`) that a bad script could read and use. The scripts call the API with the session cookie and the CSRF token (`uiCsrfHeaders()`), sent to this site only. Bundle rebuilt.
+- **A session that is over is said in words**: a page open for too long, or signed out in another tab, says to reload (and sign in again).
+- **The older unversioned `/api/...` routes accept the page's session** (`EnsureFrontendRequestsAreStateful`, with CSRF), as foundation's `ModuleApi` does for the versioned ones.
+- **The pages' API calls also work at an address missing from `sanctum.stateful`** (another port, `www.`): a page of the very host that is asked counts as this site (Sanctum's current request host).
+
 ### Fixed (review, 21 Dec)
 - **Verify in a form names where the code went, and asks for the second one** (`contact-field.js`): adding an email or mobile to an account that has another sends a code to that one first, then to the new one. The box stays open for the second code; it said *another account* before. Bundle rebuilt.
 - **A repeater select that depends on another field keeps the last choice's options** (`optionsFrom.with`): changing that field and back quickly could leave the other choice's options there, when their answer came late, and drop the saved value. Bundle rebuilt.

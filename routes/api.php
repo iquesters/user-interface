@@ -13,6 +13,7 @@ use Iquesters\Foundation\System\Http\Middleware\ResponseMiddleware;
 use Iquesters\UserInterface\Http\Controllers\Api\ComponentTemplateController;
 use Iquesters\UserInterface\Http\Controllers\Api\Meta\FormController;
 use Iquesters\UserInterface\Http\Controllers\Api\Meta\TableController;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 /*
 |--------------------------------------------------------------------------
@@ -30,12 +31,14 @@ Route::get('ping', function () {
 
 /*
 |--------------------------------------------------------------------------
-| Protected APIs - Sanctum tokens ONLY
+| Protected APIs: the web login of this site's own pages (session cookie + CSRF, as
+| foundation's ModuleApi does for the v1 routes), or a Sanctum token
 |--------------------------------------------------------------------------
 */
 Route::prefix('api')
     ->middleware([
         'api',
+        EnsureFrontendRequestsAreStateful::class,
         RequestMiddleware::class,
         ResponseMiddleware::class,
     ])
@@ -75,6 +78,7 @@ Route::prefix('api')
 Route::prefix('api')
     ->middleware([
         'api',
+        EnsureFrontendRequestsAreStateful::class,
         RequestMiddleware::class,
         ResponseMiddleware::class,
         'auth:sanctum',

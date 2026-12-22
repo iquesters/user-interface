@@ -131,8 +131,8 @@ class TableSchemaController extends Controller
         //     $table_data['slug'] = $request['slug'];
         // }
 
-        static::logInfo('table id='.json_encode($id));
-        // Log::info('table_data=' . json_encode($table_data));
+        static::logDebug('table id='.json_encode($id));
+        // static::logDebug('table_data=' . json_encode($table_data));
         // create table
         $result = TableSchema::where(['id' => $id])->update([
             'name' => $request['name'],

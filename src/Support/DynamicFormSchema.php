@@ -2,11 +2,13 @@
 
 namespace Iquesters\UserInterface\Support;
 
-use Illuminate\Support\Facades\Log;
+use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\UserInterface\Constants\FormValidationStatus;
 
 class DynamicFormSchema
 {
+    use Loggable;
+
     /**
      * Generate Laravel validation rules from schema
      */
@@ -77,7 +79,7 @@ class DynamicFormSchema
                 $wrapped = '#'.$pattern.'#';
                 if (@preg_match($wrapped, '') === false) {
                     // invalid regex, skip or
-                    Log::info("Invalid regex pattern for field {$field['id']}: {$pattern}");
+                    static::logWarning("Invalid regex pattern for field {$field['id']}: {$pattern}");
                 } else {
                     $fieldRules[] = 'regex:'.$wrapped;
                 }
@@ -86,7 +88,7 @@ class DynamicFormSchema
             $rules[$field['id']] = $fieldRules;
         }
 
-        Log::info('Generated Validation Rules: '.json_encode($rules));
+        static::logDebug('Generated Validation Rules: '.json_encode($rules));
 
         return $rules;
     }
@@ -144,7 +146,7 @@ class DynamicFormSchema
             }
         }
 
-        Log::info('Generated Validation Messages: '.json_encode($messages));
+        static::logDebug('Generated Validation Messages: '.json_encode($messages));
 
         return $messages;
     }

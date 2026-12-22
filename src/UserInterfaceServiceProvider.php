@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\View;
 use Iquesters\Foundation\Contracts\SchemaModels;
 use Iquesters\Foundation\Enums\Module;
 use Iquesters\Foundation\Support\ConfProvider;
+use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\System\Providers\BaseServiceProvider;
 use Iquesters\UserInterface\Install\InstallSteps;
@@ -18,6 +19,7 @@ use Iquesters\UserInterface\Support\InfoPages;
 use Iquesters\UserInterface\Support\NavigationMenu;
 use Iquesters\UserInterface\Support\RecordComponents;
 use Iquesters\UserInterface\Support\SetupLinkInjector;
+use Laravel\Sanctum\Sanctum;
 
 /**
  * Migrations, views (userinterface::), routes/web.php (+ api.php), the
@@ -64,6 +66,18 @@ class UserInterfaceServiceProvider extends BaseServiceProvider
         }
 
         Assets::registerRoutes();
+
+        // The pages' scripts call the module APIs with the session: also when the site is opened
+        // at an address missing from sanctum.stateful (another port, with www). Only a page of
+        // the very host that is asked counts, so another site gains nothing.
+        if (property_exists(Sanctum::class, 'currentRequestHostPlaceholder')) {
+            config(['sanctum.stateful' => array_values(array_unique([...(array) config('sanctum.stateful', []), Sanctum::$currentRequestHostPlaceholder]))]);
+        }
+
+        // The Bootswatch themes offered (master data: an admin hides or renames one there).
+        $themes = ['default', 'brite', 'cerulean', 'cosmo', 'cyborg', 'darkly', 'flatly', 'journal', 'litera', 'lumen', 'lux', 'materia',
+            'minty', 'morph', 'pulse', 'quartz', 'sandstone', 'simplex', 'sketchy', 'slate', 'solar', 'spacelab', 'superhero', 'united', 'vapor', 'yeti', 'zephyr'];
+        MasterList::define('theme', 'Theme Configuration', array_combine($themes, array_map('ucfirst', $themes)));
 
         // Error pages (404, 403, 419, 429, 500, 503…) for every app; see Support\ErrorPages.
         ErrorPages::register();

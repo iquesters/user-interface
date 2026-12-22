@@ -8,6 +8,7 @@ use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\UserInterface\Constants\EntityStatus;
 use Iquesters\UserInterface\Models\FormSchema;
 use Iquesters\UserInterface\Support\FormSchemaOptions;
+use Iquesters\UserInterface\Support\LiveForms;
 use Symfony\Component\HttpFoundation\Response;
 
 class FormController extends Controller
@@ -85,6 +86,13 @@ class FormController extends Controller
 
             if (! $slug) {
                 throw new \Exception('Form schema slug not found');
+            }
+
+            // Built by its module now (an event's own form): nothing is saved for it.
+            if ($live = LiveForms::find((string) $slug)) {
+                $live->schemaUid = $live->schemaSlug = (string) $slug;
+
+                return ApiResponse::success(FormSchemaOptions::expand($live), 'Form schema found');
             }
 
             // By slug (how schemas and pages name forms), or by uid (list page URLs).

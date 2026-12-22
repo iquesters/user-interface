@@ -11,12 +11,8 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{-- Who is signed in: forms built in the browser (e.g. in a window) keep drafts per person. --}}
     @auth<meta name="iq-viewer" content="{{ auth()->id() }}">@endauth
-
-    @auth
-        @if (class_exists(\Iquesters\UserManagement\Helpers\LoginHelper::class))
-        <meta name="sanctum-token" content="{{ \Iquesters\UserManagement\Helpers\LoginHelper::get_sanctum_token(auth()->user()) }}">
-        @endif
-    @endauth
+    {{-- Only for people who may read the activity log: records show a History tab (js/table/table-record-history.js). --}}
+    @if (auth()->check() && Route::has('activities.of') && app(\Iquesters\Foundation\Activity\ActivityReport::class)->visibleTo(auth()->user()))<meta name="iq-history" content="{{ url('/activities/of') }}">@endif
 
     {{-- <title>
         @hasSection('title')

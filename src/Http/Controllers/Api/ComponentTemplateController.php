@@ -4,7 +4,6 @@ namespace Iquesters\UserInterface\Http\Controllers\Api;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\Log;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\UserInterface\Support\RecordComponents;
 
@@ -49,7 +48,7 @@ class ComponentTemplateController extends Controller
             ]);
         } catch (\Throwable $th) {
             $this->logError('Component template load failed: '.$th->getMessage());
-            Log::error('ComponentTemplateController@show failed', [
+            static::logError('ComponentTemplateController@show failed', [
                 'component' => $componentName,
                 'exception' => $th->getMessage(),
                 'trace' => $th->getTraceAsString(),

@@ -51,10 +51,7 @@ class BusinessEntityScreensTest extends TestCase
             'fields' => json_encode($fields), 'meta_fields' => json_encode([]),
             'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::table('entity_metas')->insert([
-            'ref_parent' => $id, 'meta_key' => 'table_name', 'meta_value' => $table,
-            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        DB::table('entities')->where('id', $id)->update(['table_name' => $table]);
 
         return $uid;
     }

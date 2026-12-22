@@ -5,7 +5,7 @@
  * ✅ Supports 3xx redirect handling
  * ✅ Consistent request/response structure
  * ✅ Automatic error handling
- * ✅ Token management
+ * ✅ The page's own session, with its CSRF token (no API token in the page)
  * ✅ Request/response interceptors
  * ✅ Retry logic for failed requests
  */
@@ -18,7 +18,6 @@ const API_CONFIG = {
     timeout: 30000,
     retryAttempts: 2,
     retryDelay: 1000,
-    tokenMetaSelector: 'meta[name="sanctum-token"]',
     followRedirects: true, // Auto-follow 3xx redirects
 };
 
@@ -62,6 +61,40 @@ function entityRecordUrl(action, entity, uid = null) {
     return entityApiUrl(`${business ? 'business-entity' : 'entity'}/${action}/${target}${tail}`);
 }
 window.entityRecordUrl = entityRecordUrl;
+
+/**
+ * The CSRF token that goes with the session cookie: the page's (X-CSRF-TOKEN), else Laravel's
+ * XSRF-TOKEN cookie (X-XSRF-TOKEN). Nothing for another site's address.
+ */
+function uiCsrfHeaders(url = '') {
+    if (new URL(url, window.location.href).origin !== window.location.origin) {
+        return {};
+    }
+    const token = document.querySelector('meta[name="csrf-token"]')?.content || window.CSRF_TOKEN;
+    if (token) {
+        return { 'X-CSRF-TOKEN': token };
+    }
+    const cookie = document.cookie.split('; ').find((part) => part.startsWith('XSRF-TOKEN='));
+
+    return cookie ? { 'X-XSRF-TOKEN': decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) } : {};
+}
+window.uiCsrfHeaders = uiCsrfHeaders;
+
+/**
+ * What to say when the session behind the page is over (it was open for long, or the person
+ * signed out or in again in another tab). Null for anything else, and on pages for guests.
+ */
+function uiSessionEndedMessage(status) {
+    if (status === 419) {
+        return 'This page was open for too long. Please reload it and try again.';
+    }
+    if (status === 401 && document.querySelector('meta[name="iq-viewer"]')) {
+        return 'You are signed out. Please reload the page and sign in again.';
+    }
+
+    return null;
+}
+window.uiSessionEndedMessage = uiSessionEndedMessage;
 
 const UI_HTTP_STATUS = window.USER_INTERFACE_SHARED?.HTTP_STATUS || Object.freeze({
     CONTINUE: 100,
@@ -163,7 +196,7 @@ const UI_HTTP_STATUS_HELPER = window.USER_INTERFACE_SHARED?.httpStatus || Object
  * @property {Object} [params] - URL query parameters
  * @property {Object} [data] - Request body data
  * @property {Object} [headers] - Additional headers
- * @property {boolean} [skipAuth] - Skip authentication token
+ * @property {boolean} [skipAuth] - Leave out the CSRF token
  * @property {number} [timeout] - Request timeout override
  * @property {boolean} [followRedirects] - Follow 3xx redirects
  */
@@ -220,44 +253,6 @@ class ApiClient {
     }
 
     /**
-     * Get authentication token
-     * @private
-     * @returns {string|null}
-     */
-    _getToken() {
-        const tokenMeta = document.querySelector(this.config.tokenMetaSelector);
-        return tokenMeta ? tokenMeta.getAttribute('content') : null;
-    }
-
-    /**
-     * Wait for authentication token
-     * @private
-     * @param {number} maxWaitTime
-     * @returns {Promise<string>}
-     */
-    async _waitForToken(maxWaitTime = 5000) {
-        return new Promise((resolve, reject) => {
-            const startTime = Date.now();
-            const checkInterval = 100;
-
-            const check = () => {
-                const token = this._getToken();
-                if (token) {
-                    return resolve(token);
-                }
-
-                if (Date.now() - startTime > maxWaitTime) {
-                    return reject(new Error('Authentication token timeout'));
-                }
-
-                setTimeout(check, checkInterval);
-            };
-
-            check();
-        });
-    }
-
-    /**
      * Generate request ID for tracking
      * @private
      * @returns {string}
@@ -298,22 +293,10 @@ class ApiClient {
             'Accept': 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
             'X-Request-ID': this._generateRequestId(),
+            // Signed in by the session cookie (credentials: 'same-origin'); writes need this too.
+            ...(request.skipAuth ? {} : uiCsrfHeaders(this._buildURL(request.endpoint))),
             ...request.headers,
         });
-
-        // Add authentication token if one is already present. Most requests
-        // in this app are same-origin and cookie-authenticated (Sanctum
-        // stateful mode via credentials:'same-origin'), so a bearer token
-        // often never exists at all — polling for one that will never
-        // appear (the old behavior, up to 5s via _waitForToken()) only added
-        // latency to every request, including on pages with no session yet
-        // (e.g. login/register).
-        if (!request.skipAuth) {
-            const token = this._getToken();
-            if (token) {
-                headers.set('Authorization', `Bearer ${token}`);
-            }
-        }
 
         return headers;
     }
@@ -569,6 +552,7 @@ class ApiClient {
      */
     async _handleError(response, request) {
         const parsed = await this._parseResponse(response, request);
+        parsed.message = uiSessionEndedMessage(response.status) || parsed.message;
 
         const errorResponse = {
             ...parsed,
@@ -674,9 +658,8 @@ class ApiClient {
      * @private
      */
     _handleUnauthorized() {
-        console.error('🔒 Unauthorized access - clearing token');
-        localStorage.removeItem('auth_token');
-        
+        console.error('🔒 Unauthorized access: the session is over');
+
         // Dispatch event for application to handle
         window.dispatchEvent(new CustomEvent('api-unauthorized'));
     }
