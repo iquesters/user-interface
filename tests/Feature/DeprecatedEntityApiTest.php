@@ -28,10 +28,7 @@ class DeprecatedEntityApiTest extends TestCase
             'status' => 'active',
             'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::table('entity_metas')->insert([
-            'ref_parent' => $entityId, 'meta_key' => 'table_name', 'meta_value' => 'demo_items',
-            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        DB::table('entities')->where('id', $entityId)->update(['table_name' => 'demo_items']);
         DB::table('demo_items')->insert(['uid' => (string) Str::ulid(), 'name' => 'Item', 'status' => 'active']);
     }
 

@@ -60,7 +60,7 @@
     <p>We keep your information while your account is active and as long as needed for the purposes above or by law. We protect it with reasonable technical and organisational measures, but no method of transmission or storage is completely secure.</p>
 
     <h2 class="h6 fw-semibold mt-4">6. Your rights and choices</h2>
-    <p>You can view and update your profile at any time, and delete your account from your settings. You may also ask us for a copy of your information, ask us to correct or delete it, or withdraw your consent, by writing to <a href="mailto:{{ $contactEmail }}">{{ $contactEmail }}</a>.</p>
+    <p>You can view and update your profile at any time, and download your data or delete your account in Settings, under Your data &amp; account. You may also ask us for a copy of your information, ask us to correct or delete it, or withdraw your consent, by writing to <a href="mailto:{{ $contactEmail }}">{{ $contactEmail }}</a>.</p>
 
     <h2 class="h6 fw-semibold mt-4">7. Changes to this policy</h2>
     <p>We may update this policy from time to time. We will post the new version on this page and change the "Last updated" date; for significant changes we will also notify you.</p>

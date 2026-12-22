@@ -1,6 +1,6 @@
 {
     "file": "dist/userinterface.js",
-    "hash": "6abfb496e681",
+    "hash": "a8cf11d8330f",
     "sources": [
         "js/00-ui-shared-constants.js",
         "js/api-client.js",
@@ -42,6 +42,7 @@
         "js/table/table-inbox-view.js",
         "js/table/table-init.js",
         "js/table/table-providers.js",
+        "js/table/table-record-history.js",
         "js/table/table-record-sections.js",
         "js/table/table-renderers.js",
         "js/table/table-runtime.js",

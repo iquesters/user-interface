@@ -124,8 +124,8 @@ class FormController extends Controller
         //     $form_data['slug'] = $request['slug'];
         // }
 
-        static::logInfo('form id='.json_encode($id));
-        // Log::info('form_data=' . json_encode($form_data));
+        static::logDebug('form id='.json_encode($id));
+        // static::logDebug('form_data=' . json_encode($form_data));
         // create form
         $result = FormSchema::where(['id' => $id])->update([
             'name' => $request['name'],
@@ -163,7 +163,7 @@ class FormController extends Controller
             $parent = FormSchema::where('uid', $parent_id)->first();
             $data->parent = $parent;
         }
-        static::logInfo('Form data: '.json_encode($data));
+        static::logDebug('Form data: '.json_encode($data));
 
         return view('userinterface::form-schemas.formcreation', compact('data'));
     }
@@ -180,7 +180,7 @@ class FormController extends Controller
             $parent = FormSchema::where('uid', $parent_id)->first();
             $data->parent = $parent;
         }
-        static::logInfo('Form data: '.json_encode($data));
+        static::logDebug('Form data: '.json_encode($data));
 
         return view('userinterface::form-schemas.formcreation_new', compact('data'));
     }
@@ -237,7 +237,7 @@ class FormController extends Controller
 
     public function getNoAuthFormSchema($slug)
     {
-        static::logInfo('No Auth: Fetching form schema for slug: '.$slug);
+        static::logDebug('No Auth: Fetching form schema for slug: '.$slug);
 
         return $this->getFormSchema($slug);
     }

@@ -246,7 +246,7 @@ window.USER_INTERFACE_SHARED.httpStatus = Object.freeze({
  * ✅ Supports 3xx redirect handling
  * ✅ Consistent request/response structure
  * ✅ Automatic error handling
- * ✅ Token management
+ * ✅ The page's own session, with its CSRF token (no API token in the page)
  * ✅ Request/response interceptors
  * ✅ Retry logic for failed requests
  */
@@ -259,7 +259,6 @@ const API_CONFIG = {
     timeout: 30000,
     retryAttempts: 2,
     retryDelay: 1000,
-    tokenMetaSelector: 'meta[name="sanctum-token"]',
     followRedirects: true, // Auto-follow 3xx redirects
 };
 
@@ -303,6 +302,40 @@ function entityRecordUrl(action, entity, uid = null) {
     return entityApiUrl(`${business ? 'business-entity' : 'entity'}/${action}/${target}${tail}`);
 }
 window.entityRecordUrl = entityRecordUrl;
+
+/**
+ * The CSRF token that goes with the session cookie: the page's (X-CSRF-TOKEN), else Laravel's
+ * XSRF-TOKEN cookie (X-XSRF-TOKEN). Nothing for another site's address.
+ */
+function uiCsrfHeaders(url = '') {
+    if (new URL(url, window.location.href).origin !== window.location.origin) {
+        return {};
+    }
+    const token = document.querySelector('meta[name="csrf-token"]')?.content || window.CSRF_TOKEN;
+    if (token) {
+        return { 'X-CSRF-TOKEN': token };
+    }
+    const cookie = document.cookie.split('; ').find((part) => part.startsWith('XSRF-TOKEN='));
+
+    return cookie ? { 'X-XSRF-TOKEN': decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) } : {};
+}
+window.uiCsrfHeaders = uiCsrfHeaders;
+
+/**
+ * What to say when the session behind the page is over (it was open for long, or the person
+ * signed out or in again in another tab). Null for anything else, and on pages for guests.
+ */
+function uiSessionEndedMessage(status) {
+    if (status === 419) {
+        return 'This page was open for too long. Please reload it and try again.';
+    }
+    if (status === 401 && document.querySelector('meta[name="iq-viewer"]')) {
+        return 'You are signed out. Please reload the page and sign in again.';
+    }
+
+    return null;
+}
+window.uiSessionEndedMessage = uiSessionEndedMessage;
 
 const UI_HTTP_STATUS = window.USER_INTERFACE_SHARED?.HTTP_STATUS || Object.freeze({
     CONTINUE: 100,
@@ -404,7 +437,7 @@ const UI_HTTP_STATUS_HELPER = window.USER_INTERFACE_SHARED?.httpStatus || Object
  * @property {Object} [params] - URL query parameters
  * @property {Object} [data] - Request body data
  * @property {Object} [headers] - Additional headers
- * @property {boolean} [skipAuth] - Skip authentication token
+ * @property {boolean} [skipAuth] - Leave out the CSRF token
  * @property {number} [timeout] - Request timeout override
  * @property {boolean} [followRedirects] - Follow 3xx redirects
  */
@@ -461,44 +494,6 @@ class ApiClient {
     }
 
     /**
-     * Get authentication token
-     * @private
-     * @returns {string|null}
-     */
-    _getToken() {
-        const tokenMeta = document.querySelector(this.config.tokenMetaSelector);
-        return tokenMeta ? tokenMeta.getAttribute('content') : null;
-    }
-
-    /**
-     * Wait for authentication token
-     * @private
-     * @param {number} maxWaitTime
-     * @returns {Promise<string>}
-     */
-    async _waitForToken(maxWaitTime = 5000) {
-        return new Promise((resolve, reject) => {
-            const startTime = Date.now();
-            const checkInterval = 100;
-
-            const check = () => {
-                const token = this._getToken();
-                if (token) {
-                    return resolve(token);
-                }
-
-                if (Date.now() - startTime > maxWaitTime) {
-                    return reject(new Error('Authentication token timeout'));
-                }
-
-                setTimeout(check, checkInterval);
-            };
-
-            check();
-        });
-    }
-
-    /**
      * Generate request ID for tracking
      * @private
      * @returns {string}
@@ -539,22 +534,10 @@ class ApiClient {
             'Accept': 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
             'X-Request-ID': this._generateRequestId(),
+            // Signed in by the session cookie (credentials: 'same-origin'); writes need this too.
+            ...(request.skipAuth ? {} : uiCsrfHeaders(this._buildURL(request.endpoint))),
             ...request.headers,
         });
-
-        // Add authentication token if one is already present. Most requests
-        // in this app are same-origin and cookie-authenticated (Sanctum
-        // stateful mode via credentials:'same-origin'), so a bearer token
-        // often never exists at all — polling for one that will never
-        // appear (the old behavior, up to 5s via _waitForToken()) only added
-        // latency to every request, including on pages with no session yet
-        // (e.g. login/register).
-        if (!request.skipAuth) {
-            const token = this._getToken();
-            if (token) {
-                headers.set('Authorization', `Bearer ${token}`);
-            }
-        }
 
         return headers;
     }
@@ -810,6 +793,7 @@ class ApiClient {
      */
     async _handleError(response, request) {
         const parsed = await this._parseResponse(response, request);
+        parsed.message = uiSessionEndedMessage(response.status) || parsed.message;
 
         const errorResponse = {
             ...parsed,
@@ -915,9 +899,8 @@ class ApiClient {
      * @private
      */
     _handleUnauthorized() {
-        console.error('🔒 Unauthorized access - clearing token');
-        localStorage.removeItem('auth_token');
-        
+        console.error('🔒 Unauthorized access: the session is over');
+
         // Dispatch event for application to handle
         window.dispatchEvent(new CustomEvent('api-unauthorized'));
     }
@@ -7612,12 +7595,9 @@ async function submitMultipartFormRequest(endpoint, method, payload, csrfToken) 
         'Accept': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
     };
+    Object.assign(headers, uiCsrfHeaders(endpoint));
     if (csrfToken) {
         headers['X-CSRF-TOKEN'] = csrfToken;
-    }
-    const apiToken = document.querySelector('meta[name="sanctum-token"]')?.content;
-    if (apiToken) {
-        headers['Authorization'] = `Bearer ${apiToken}`;
     }
 
     // No Content-Type header: the browser sets the multipart boundary.
@@ -7629,9 +7609,11 @@ async function submitMultipartFormRequest(endpoint, method, payload, csrfToken) 
     });
 
     const result = await response.json().catch(() => ({}));
+    const ended = uiSessionEndedMessage(response.status);
 
     return {
         ...result,
+        ...(ended ? { message: ended } : {}),
         success: result?.success ?? response.ok,
         status: result?.status ?? response.status,
     };
@@ -12409,6 +12391,111 @@ function getUserPersonalization(entityName) {
     return {};
 }
 
+;/* ---- js/table/table-record-history.js ---- */
+/**
+ * The History tab of an open record: who did what to it, from the activity log.
+ *
+ * Opt-in per table: "history": true in the table schema (the record's table is the schema's
+ * "entity"), or "history": "orders" when the entity has another name. Shown only to people who
+ * may read the activity log: the page then has <meta name="iq-history">, and the server checks
+ * again. The entries are HTML from foundation (activities/of/{table}/{uid}), read each time the
+ * tab is opened, 20 at a time.
+ */
+
+/** Where the record's entries are, or null: no History tab. */
+function recordHistoryUrl(schema, record) {
+    const base = document.querySelector('meta[name="iq-history"]')?.content;
+    const table = schema?.history === true ? schema?.entity : schema?.history;
+    const uid = record?.uid || record?.id;
+    return base && table && uid
+        ? `${base.replace(/\/+$/, '')}/${encodeURIComponent(table)}/${encodeURIComponent(uid)}`
+        : null;
+}
+
+/** Adds "Details | History" above the record's content; without a History the panel stays as it is. */
+function addRecordHistoryTab(panel, content, schema, record) {
+    const url = recordHistoryUrl(schema, record);
+    if (!url) {
+        return;
+    }
+
+    const history = document.createElement('div');
+    history.className = 'ui-record-history flex-grow-1 w-100 overflow-auto p-2 d-none';
+    history.setAttribute('role', 'tabpanel');
+
+    const tabs = document.createElement('ul');
+    tabs.className = 'nav nav-tabs px-2 flex-shrink-0';
+    tabs.setAttribute('role', 'tablist');
+    const buttons = ['Details', 'History'].map((label) => {
+        const item = document.createElement('li');
+        item.className = 'nav-item';
+        item.setAttribute('role', 'presentation');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'nav-link py-1 px-2 small';
+        button.textContent = label;
+        button.setAttribute('role', 'tab');
+        item.appendChild(button);
+        tabs.appendChild(item);
+        return button;
+    });
+
+    const show = (index) => {
+        buttons.forEach((button, i) => {
+            button.classList.toggle('active', i === index);
+            button.setAttribute('aria-selected', String(i === index));
+        });
+        // The Edit / Delete row belongs to the details.
+        content.classList.toggle('d-none', index === 1);
+        panel.querySelector('.inbox-detail-actions')?.classList.toggle('d-none', index === 1);
+        history.classList.toggle('d-none', index === 0);
+        if (index === 1) {
+            loadRecordHistory(history, url);
+        }
+    };
+    buttons.forEach((button, i) => button.addEventListener('click', () => show(i)));
+    history.addEventListener('click', (event) => {
+        const older = event.target.closest?.('[data-history-older]');
+        if (older) {
+            loadOlderHistory(older);
+        }
+    });
+
+    content.before(tabs);
+    content.after(history);
+    show(0);
+}
+
+async function fetchHistoryHtml(url) {
+    const response = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' } });
+    if (!response.ok || response.redirected) {
+        throw new Error(`History: ${response.status}`);
+    }
+    return response.text();
+}
+
+async function loadRecordHistory(history, url) {
+    history.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton() : '';
+    try {
+        history.innerHTML = await fetchHistoryHtml(url);
+    } catch (error) {
+        console.warn('The history could not be loaded.', error);
+        history.innerHTML = '<p class="small text-danger mb-0">The history could not be shown. Reload the page and try again.</p>';
+    }
+}
+
+/** The next page takes the place of its "Show older" button. */
+async function loadOlderHistory(button) {
+    button.disabled = true;
+    try {
+        button.outerHTML = await fetchHistoryHtml(button.dataset.historyOlder);
+    } catch (error) {
+        console.warn('Older history could not be loaded.', error);
+        button.disabled = false;
+        button.textContent = 'Could not load. Try again';
+    }
+}
+
 ;/* ---- js/table/table-record-sections.js ---- */
 /**
  * Record sections: a table schema can show a record as several parts, one under
@@ -13728,6 +13815,9 @@ async function loadDetailComponent(rightPanelEle, schema, data, options = {}) {
     // Assemble the panel
     rightPanelEle.appendChild(header);
     rightPanelEle.appendChild(contentContainer);
+    if (typeof addRecordHistoryTab === 'function') {
+        addRecordHistoryTab(rightPanelEle, contentContainer, schema, data);
+    }
     
     try {
         const detailConfig = resolveDetailConfig(schema);

@@ -5,13 +5,15 @@ namespace Iquesters\UserInterface\Http\Controllers\Api\Meta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
+use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\UserInterface\Constants\EntityStatus;
 use Iquesters\UserInterface\Models\TableSchema;
 use stdClass;
 
 class TableController extends Controller
 {
+    use Loggable;
+
     /**
      * Fetch table schema by slug
      *
@@ -20,7 +22,7 @@ class TableController extends Controller
      */
     public function getAuthTableSchema($slug)
     {
-        Log::info('Fetching table schema for slug: '.$slug);
+        static::logDebug('Fetching table schema for slug: '.$slug);
 
         // Check if user is authenticated via Sanctum
         if (! Auth::check()) {
@@ -29,7 +31,7 @@ class TableController extends Controller
                 'error' => 'Authentication required',
             ], 401);
         }
-        Log::info('User accessing table schema: '.Auth::id());
+        static::logDebug('User accessing table schema: '.Auth::id());
 
         // As application is not ready so we decided not to use uid
         return $this->getTableSchema($slug);
@@ -46,7 +48,7 @@ class TableController extends Controller
      */
     private function getTableSchema($uid)
     {
-        Log::info('Fetching table schema for UID: '.$uid);
+        static::logDebug('Fetching table schema for UID: '.$uid);
 
         $response = new stdClass;
         $response->message = 'Schema is empty';
@@ -86,7 +88,7 @@ class TableController extends Controller
 
         } catch (\Throwable $e) {
             // Log and return a detailed internal server error
-            Log::error('Error fetching table schema', [
+            static::logError('Error fetching table schema', [
                 'uid' => $uid,
                 'error' => $e->getMessage(),
                 'file' => $e->getFile(),
@@ -108,7 +110,7 @@ class TableController extends Controller
      */
     private function getTableSchemaBySlug($slug)
     {
-        Log::info('Fetching table schema for slug: '.$slug);
+        static::logDebug('Fetching table schema for slug: '.$slug);
 
         $response = new stdClass;
         $response->message = 'Schema is empty';
@@ -147,7 +149,7 @@ class TableController extends Controller
             return response()->json($response);
 
         } catch (\Throwable $e) {
-            Log::error('Error fetching table schema', [
+            static::logError('Error fetching table schema', [
                 'slug' => $slug,
                 'error' => $e->getMessage(),
                 'file' => $e->getFile(),

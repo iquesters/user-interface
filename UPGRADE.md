@@ -1,5 +1,11 @@
 # Upgrading iquesters/user-interface
 
+## Unreleased
+
+- The pages have no `<meta name="sanctum-token">` any more. Your own scripts that read it must use the
+  session: `credentials: 'same-origin'` and `uiCsrfHeaders()` (docs/frontend-assets.md).
+- Publish the assets after updating: `php artisan vendor:publish --tag=laravel-assets --force`.
+
 ## 1.x → 2.0
 
 Upgrade together with foundation, user-management and organisation; follow foundation's

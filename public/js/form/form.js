@@ -2137,12 +2137,9 @@ async function submitMultipartFormRequest(endpoint, method, payload, csrfToken) 
         'Accept': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
     };
+    Object.assign(headers, uiCsrfHeaders(endpoint));
     if (csrfToken) {
         headers['X-CSRF-TOKEN'] = csrfToken;
-    }
-    const apiToken = document.querySelector('meta[name="sanctum-token"]')?.content;
-    if (apiToken) {
-        headers['Authorization'] = `Bearer ${apiToken}`;
     }
 
     // No Content-Type header: the browser sets the multipart boundary.
@@ -2154,9 +2151,11 @@ async function submitMultipartFormRequest(endpoint, method, payload, csrfToken) 
     });
 
     const result = await response.json().catch(() => ({}));
+    const ended = uiSessionEndedMessage(response.status);
 
     return {
         ...result,
+        ...(ended ? { message: ended } : {}),
         success: result?.success ?? response.ok,
         status: result?.status ?? response.status,
     };
