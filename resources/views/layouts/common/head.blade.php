@@ -20,10 +20,10 @@
         @endif
         {{ config('app.name', 'iquesters') }}
     </title> --}}
-    <meta name="description" content="@yield('meta-description', \Iquesters\Foundation\Helpers\MetaHelper::description())">
+    <meta name="description" content="@yield('meta-description', \Iquesters\UserInterface\Support\Assets::description())">
 
     <!-- Title -->
-    <title>@yield('page-title', \Iquesters\UserInterface\Support\Assets::appName())</title>
+    <title>@yield('page-title', config('app.name'))</title>
 
     <link rel="icon" href="{{ \Iquesters\UserInterface\Support\Assets::faviconUrl() }}">
 

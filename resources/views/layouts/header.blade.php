@@ -5,7 +5,7 @@
     $logoOptions = (object)array(
         'img' => (object)array(
             'id' => 'header-brand-logo',
-            'src' => Iquesters\UserInterface\UserInterfaceServiceProvider::getLogoUrl(),
+            'src' => Iquesters\UserInterface\Support\Assets::pageLogoUrl(),
             'alt' => 'Logo',
             'width' => 'auto',
             'height' => '32px',

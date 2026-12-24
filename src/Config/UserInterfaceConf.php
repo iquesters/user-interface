@@ -17,6 +17,12 @@ class UserInterfaceConf extends BaseConf
 
     protected string $app_name;
 
+    /**
+     * The logo on this app's own pages, when it differs from the application's (logo), which
+     * emails show. Empty: that one.
+     */
+    protected string $page_logo;
+
     /** Browser tab icon (path in the app's public/ or a URL). Empty: the logo, else the default icon. */
     protected string $favicon;
 
@@ -96,6 +102,7 @@ class UserInterfaceConf extends BaseConf
         $default_values->app_layout = 'userinterface::layouts.app';
         $default_values->logo = 'img/logo.png';
         $default_values->app_name = 'Iquesters';
+        $default_values->page_logo = '';
         $default_values->favicon = '';
         $default_values->app_description = 'Iquesters Application';
         $default_values->large_screen_nav_style = 'minibar';
@@ -129,6 +136,7 @@ class UserInterfaceConf extends BaseConf
             'small_screen_bottom_tabs' => 'integer|between:1,6',
             'small_screen_featured_position' => 'in:center,left,right',
             'vendor_assets' => 'in:local,cdn',
+            'page_logo' => 'nullable|string|max:2048',
             'favicon' => 'nullable|string|max:2048',
             'help_url' => 'nullable|url:http,https|max:2048',
             'privacy_url' => 'nullable|url:http,https|max:2048',

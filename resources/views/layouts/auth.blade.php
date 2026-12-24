@@ -12,7 +12,7 @@
                 <div class="@yield('auth-card-class', 'col-md-8') d-flex flex-column justify-content-center align-items-center card shadow-lg rounded-4 p-3 p-sm-4">
                     
                     <!-- Logo (now responsive) -->
-                    <img src="{{ Iquesters\UserInterface\UserInterfaceServiceProvider::getLogoUrl() }}" 
+                    <img src="{{ Iquesters\UserInterface\Support\Assets::pageLogoUrl() }}" 
                          class="img-fluid mb-4" 
                          alt="Logo" 
                          style="max-width: 200px; width: 100%;">

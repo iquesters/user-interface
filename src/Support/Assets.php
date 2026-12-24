@@ -37,7 +37,7 @@ final class Assets extends ModuleAssets
 
     /**
      * The application's name: the one entered at setup (user-interface conf
-     * app_name), else APP_NAME. The browser tab and footers use it.
+     * app_name), else APP_NAME. Emails and footers use it; the browser tab has APP_NAME.
      */
     public static function appName(): string
     {
@@ -48,6 +48,22 @@ final class Assets extends ModuleAssets
         }
 
         return $name !== '' && $name !== self::DEFAULT_APP_NAME ? $name : (string) config('app.name', self::DEFAULT_APP_NAME);
+    }
+
+    /** The logo on this app's own pages: the conf "page_logo" when set, else the application's. */
+    public static function pageLogoUrl(): string
+    {
+        $logo = trim((string) ConfProvider::from(Module::USER_INFE)->page_logo);
+
+        return $logo !== '' ? self::resolveUrl($logo) : self::logoUrl();
+    }
+
+    /** The meta description of a page without its own: the application's (conf app_description), else none. */
+    public static function description(): string
+    {
+        $text = trim((string) ConfProvider::from(Module::USER_INFE)->app_description);
+
+        return $text === 'Iquesters Application' ? '' : $text;
     }
 
     /**
