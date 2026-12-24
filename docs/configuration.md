@@ -22,6 +22,8 @@ There is no `config/userinterface.php` and no `.env` keys; the DB is the only so
 | `app_layout` | `userinterface::layouts.app` | App shell layout |
 | `logo` | `img/logo.png` | Brand logo (URL, path or package asset) |
 | `app_name` | `Iquesters` | Set by first-run setup |
+| `page_logo` | empty | Logo on this app's own pages (header, sign-in). Empty: `logo`, which emails also show |
+| `page_name` | empty | Name in the browser tab ("Events \| Name"). Empty: the application's name, which emails also use |
 | `app_description` | `Iquesters Application` | Set by first-run setup |
 | `large_screen_nav_style` | `minibar` | `minibar` (left sidebar) or `header` (module tabs) |
 | `large_screen_module_tabs` | `7` | Modules shown before the rest go into a dropdown |

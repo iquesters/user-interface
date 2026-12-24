@@ -10,7 +10,7 @@
     {{-- Header / Logo --}}
     <div class="container-fluid px-4 py-2">
         <a href="{{ url('/') }}">
-            <img src="{{ Iquesters\UserInterface\UserInterfaceServiceProvider::getLogoUrl() }}"
+            <img src="{{ Iquesters\UserInterface\Support\Assets::pageLogoUrl() }}"
                 class="img-fluid"
                 alt="Logo"
                 style="max-width: 100px;">

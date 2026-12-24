@@ -50,6 +50,39 @@ final class Assets extends ModuleAssets
         return $name !== '' && $name !== self::DEFAULT_APP_NAME ? $name : (string) config('app.name', self::DEFAULT_APP_NAME);
     }
 
+    /** The logo on this app's own pages: the conf "page_logo" when set, else the application's. */
+    public static function pageLogoUrl(): string
+    {
+        $logo = self::pageConf('page_logo');
+
+        return $logo !== '' ? self::resolveUrl($logo) : self::logoUrl();
+    }
+
+    /**
+     * A page's title in the browser tab: with the conf "page_name" when set, instead of the
+     * application's name MetaHelper::make() puts last ("Events | Shoz").
+     */
+    public static function pageTitle(string $title = ''): string
+    {
+        $name = self::pageConf('page_name');
+        $title = trim($title);
+        if ($title === '') {
+            return $name !== '' ? $name : self::appName();
+        }
+        $end = ' | '.config('app.name', self::DEFAULT_APP_NAME);
+
+        return $name !== '' && str_ends_with($title, $end) ? substr($title, 0, -strlen($end)).' | '.$name : $title;
+    }
+
+    private static function pageConf(string $key): string
+    {
+        try {
+            return trim((string) ConfProvider::from(Module::USER_INFE)->{$key});
+        } catch (\Throwable $e) {
+            return '';
+        }
+    }
+
     /**
      * The browser tab icon: the conf "favicon" when set (setup or settings),
      * else the app's own logo (once setup replaced the default), else the

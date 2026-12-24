@@ -23,7 +23,8 @@
     <meta name="description" content="@yield('meta-description', \Iquesters\Foundation\Helpers\MetaHelper::description())">
 
     <!-- Title -->
-    <title>@yield('page-title', \Iquesters\UserInterface\Support\Assets::appName())</title>
+    {{-- A section's text is escaped already: decoded, so that it is escaped once. --}}
+    <title>{{ \Iquesters\UserInterface\Support\Assets::pageTitle(html_entity_decode($__env->yieldContent('page-title'), ENT_QUOTES)) }}</title>
 
     <link rel="icon" href="{{ \Iquesters\UserInterface\Support\Assets::faviconUrl() }}">
 
