@@ -21,10 +21,9 @@ There is no `config/userinterface.php` and no `.env` keys; the DB is the only so
 | `auth_layout` | `userinterface::layouts.auth` | Layout for auth pages |
 | `app_layout` | `userinterface::layouts.app` | App shell layout |
 | `logo` | `img/logo.png` | Brand logo (URL, path or package asset) |
-| `app_name` | `Iquesters` | Set by first-run setup |
+| `app_name` | `Iquesters` | Set by first-run setup. Emails and footers; the browser tab ("Events \| Name") has `APP_NAME` |
 | `page_logo` | empty | Logo on this app's own pages (header, sign-in). Empty: `logo`, which emails also show |
-| `page_name` | empty | Name in the browser tab ("Events \| Name"). Empty: the application's name, which emails also use |
-| `app_description` | `Iquesters Application` | Set by first-run setup |
+| `app_description` | `Iquesters Application` | Set by first-run setup. The meta description of pages without their own |
 | `large_screen_nav_style` | `minibar` | `minibar` (left sidebar) or `header` (module tabs) |
 | `large_screen_module_tabs` | `7` | Modules shown before the rest go into a dropdown |
 | `small_screen_bottom_tabs` | `4` | Mobile bottom tab count |

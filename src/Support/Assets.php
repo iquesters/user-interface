@@ -37,7 +37,7 @@ final class Assets extends ModuleAssets
 
     /**
      * The application's name: the one entered at setup (user-interface conf
-     * app_name), else APP_NAME. The browser tab and footers use it.
+     * app_name), else APP_NAME. Emails and footers use it; the browser tab has APP_NAME.
      */
     public static function appName(): string
     {
@@ -53,34 +53,17 @@ final class Assets extends ModuleAssets
     /** The logo on this app's own pages: the conf "page_logo" when set, else the application's. */
     public static function pageLogoUrl(): string
     {
-        $logo = self::pageConf('page_logo');
+        $logo = trim((string) ConfProvider::from(Module::USER_INFE)->page_logo);
 
         return $logo !== '' ? self::resolveUrl($logo) : self::logoUrl();
     }
 
-    /**
-     * A page's title in the browser tab: with the conf "page_name" when set, instead of the
-     * application's name MetaHelper::make() puts last ("Events | Shoz").
-     */
-    public static function pageTitle(string $title = ''): string
+    /** The meta description of a page without its own: the application's (conf app_description), else none. */
+    public static function description(): string
     {
-        $name = self::pageConf('page_name');
-        $title = trim($title);
-        if ($title === '') {
-            return $name !== '' ? $name : self::appName();
-        }
-        $end = ' | '.config('app.name', self::DEFAULT_APP_NAME);
+        $text = trim((string) ConfProvider::from(Module::USER_INFE)->app_description);
 
-        return $name !== '' && str_ends_with($title, $end) ? substr($title, 0, -strlen($end)).' | '.$name : $title;
-    }
-
-    private static function pageConf(string $key): string
-    {
-        try {
-            return trim((string) ConfProvider::from(Module::USER_INFE)->{$key});
-        } catch (\Throwable $e) {
-            return '';
-        }
+        return $text === 'Iquesters Application' ? '' : $text;
     }
 
     /**

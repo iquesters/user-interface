@@ -5,8 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
-### Added (24 Dec): a logo and a name for the pages only
-- **Settings `page_logo` and `page_name`**: the logo in the header and on the sign-in pages, and the name in the browser tab, where they differ from the application's. Emails keep `logo` and `app_name`. Empty: nothing changes.
+### Added (24 Dec): a logo for the pages only
+- **Setting `page_logo`**: the logo in the header and on the sign-in pages, where it differs from the application's. Emails keep `logo`. Empty: nothing changes.
+
+### Changed (24 Dec): the browser tab and the meta description
+- **A page without a title of its own has `APP_NAME` in the browser tab**, as the others already do ("Events | Name"), not the setting `app_name` (emails and footers).
+- **A page without a meta description has the application's** (`app_description`), not a placeholder text.
 
 ### Changed (22 Dec): help and privacy pages
 - They name Settings > **Your data & account** (download my data, delete account).

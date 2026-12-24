@@ -20,11 +20,10 @@
         @endif
         {{ config('app.name', 'iquesters') }}
     </title> --}}
-    <meta name="description" content="@yield('meta-description', \Iquesters\Foundation\Helpers\MetaHelper::description())">
+    <meta name="description" content="@yield('meta-description', \Iquesters\UserInterface\Support\Assets::description())">
 
     <!-- Title -->
-    {{-- A section's text is escaped already: decoded, so that it is escaped once. --}}
-    <title>{{ \Iquesters\UserInterface\Support\Assets::pageTitle(html_entity_decode($__env->yieldContent('page-title'), ENT_QUOTES)) }}</title>
+    <title>@yield('page-title', config('app.name'))</title>
 
     <link rel="icon" href="{{ \Iquesters\UserInterface\Support\Assets::faviconUrl() }}">
 
