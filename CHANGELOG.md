@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Security (25 Dec): list values are shown as text
+- **HTML in a value (a name, a title) is shown as text in every list**, in the table view and in rows without a `row_component`. Before, it became part of the page.
+
 ### Added (24 Dec): a logo for the pages only
 - **Setting `page_logo`**: the logo in the header and on the sign-in pages, where it differs from the application's. Emails keep `logo`. Empty: nothing changes.
 

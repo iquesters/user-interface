@@ -7,7 +7,7 @@
         "node": ">=18"
     },
     "scripts": {
-        "test": "node --test tests/js/form-fields.test.mjs tests/js/api-client.test.mjs tests/js/record-history.test.mjs",
+        "test": "node --test tests/js/form-fields.test.mjs tests/js/api-client.test.mjs tests/js/record-history.test.mjs tests/js/list-values.test.mjs",
         "build": "node scripts/build-js.mjs",
         "build:check": "node scripts/build-js.mjs --check",
         "libs": "node scripts/fetch-vendor-libs.mjs"

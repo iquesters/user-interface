@@ -212,6 +212,8 @@ function renderCell(col, row, rootFormSchemaUid) {
     } else {
         val = row[col.data] ?? "";
     }
+    // People's own words (a name, a caption): text, never HTML.
+    val = escapeDetailHtml(val ?? "");
 
     if (col.link && row.uid) {
         const formSchemaUid = col["form-schema-uid"] || rootFormSchemaUid;

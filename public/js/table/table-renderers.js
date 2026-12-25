@@ -58,12 +58,15 @@ function renderFallbackInboxRow(row, columns) {
                         value = JSON.stringify(value);
                     }
 
+                    // People's own words (a name, a caption): text, never HTML.
+                    value = escapeDetailHtml(value);
+
                     return `
                         <div style="display: flex; align-items: start; gap: 4px; overflow: hidden;">
                             <span class="fw-semibold text-muted" style="white-space: nowrap; flex-shrink: 0;">
                                 ${col.title || col.data}:
                             </span>
-                            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; min-width: 0;" title="${String(value).replace(/"/g, '&quot;')}">
+                            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; min-width: 0;" title="${value}">
                                 ${value}
                             </span>
                         </div>
@@ -349,7 +352,7 @@ function renderInboxListCell(col, row) {
         val = val.substring(0, 47) + '...';
     }
     
-    return `<span class="inbox-list-cell">${val}</span>`;
+    return `<span class="inbox-list-cell">${escapeDetailHtml(val)}</span>`;
 }
 
 function escapeDetailHtml(value) {
