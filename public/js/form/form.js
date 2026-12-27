@@ -396,9 +396,13 @@ async function returnToPreferredInboxDetail(detailContext, overrides = {}) {
  * box ticked is one of them (e.g. "equals": "venue" with features venue and
  * schedule ticked). Edit / create follow the input as it changes; view mode
  * uses the record's value. Hidden fields keep their value.
+ *
+ * Several conditions as a list: the field shows while all of them hold:
+ *   "showWhen": [{"field": "location_type", "equals": "in_person"}, {"field": "booking_mode", "equals": "own"}]
  */
 function applyFieldVisibility(formElement, formMeta) {
-    const rules = (formMeta?.fields || []).filter((field) => field?.showWhen?.field && field._domId);
+    const conditions = (field) => [field?.showWhen].flat().filter((condition) => condition?.field);
+    const rules = (formMeta?.fields || []).filter((field) => conditions(field).length && field._domId);
     if (!rules.length) {
         return;
     }
@@ -444,12 +448,15 @@ function applyFieldVisibility(formElement, formMeta) {
             return true; // a loop in the schema: don't hang
         }
         seen.add(field.id);
-        if (!matches(currentValue(field.showWhen.field), field.showWhen.equals ?? true)) {
-            return false;
-        }
-        const parent = ruleById.get(field.showWhen.field);
 
-        return parent ? isShown(parent, seen) : true;
+        return conditions(field).every((condition) => {
+            if (!matches(currentValue(condition.field), condition.equals ?? true)) {
+                return false;
+            }
+            const parent = ruleById.get(condition.field);
+
+            return parent ? isShown(parent, new Set(seen)) : true;
+        });
     };
     const update = (animate = true) => {
         rules.forEach((field) => {
@@ -487,7 +494,7 @@ function applyFieldVisibility(formElement, formMeta) {
     };
 
     update(false);
-    const triggers = new Set(rules.map((field) => field.showWhen.field));
+    const triggers = new Set(rules.flatMap((field) => conditions(field).map((condition) => condition.field)));
     triggers.forEach((name) => {
         scope.querySelectorAll(`[name="${name}"], [name="${name}[]"]`).forEach((el) => {
             el.addEventListener('change', update);

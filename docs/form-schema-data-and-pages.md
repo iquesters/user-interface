@@ -32,6 +32,8 @@ In view mode, a select or radio field shows the option label, not the stored val
 
 **Picked when it's the only choice:** `"optionsFrom": {"url": "…", "pickOnly": true}` starts the field at its only option when the endpoint returns just one (e.g. the one organisation you run). With several, or a `default`, nothing changes.
 
+**Left out when there is nothing to choose:** `"optionsFrom": {"url": "…", "hideWhenEmpty": true}`: someone the endpoint answers with an empty list doesn't get the field at all, and nothing is sent for it (e.g. a choice only super admins have). The server checks who may change it as well.
+
 **An option that fills other fields in:** an option with `"fill": {"<field id>": value, …}` sets those fields when it is picked; a repeater gets the rows given. When they already hold something typed, the person is asked first. For example, a venue's *Start from*:
 
 ```json
@@ -149,6 +151,7 @@ A long form whose parts people jump between (an event: basics, seating, tickets�
 - `"optional": true` on a section says *Optional* under its step's name, so people see what they can pass by.
 - **Editing** a record, Save is on every step: open the part to change, change it, save.
 - A step shown by a condition (here Seating, while the *Venue and seating* box is ticked) appears and goes as the choice changes. `showWhen` on a group of checkboxes matches when any box ticked is one of `equals`.
+- **Several conditions:** `"showWhen": [{"field": "location_type", "equals": "in_person"}, {"field": "booking_mode", "equals": "own"}]` shows the field while all of them hold.
 
 ## Tables: split view and Create button
 

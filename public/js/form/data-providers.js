@@ -76,6 +76,9 @@ async function fetchSessionJsonData(url) {
  * Fields with "optionsFrom": {"url": "/..."} load their options from that
  * endpoint (an array of {value, label}). The endpoint's own auth applies, so
  * options that are not public never travel in the (public) schema.
+ *
+ * "hideWhenEmpty": true: someone the endpoint gives no choice doesn't get the
+ * field at all (it isn't in their form, and not sent).
  */
 async function loadRemoteFieldOptions(formMeta, entityUid = null) {
     const fields = Array.isArray(formMeta?.fields) ? formMeta.fields : [];
@@ -97,6 +100,10 @@ async function loadRemoteFieldOptions(formMeta, entityUid = null) {
                 field.options.unshift({ value: '', label: field.optionsFrom.empty });
             }
         }));
+
+    if (fields.some(field => field?.optionsFrom?.hideWhenEmpty === true)) {
+        formMeta.fields = fields.filter(field => field?.optionsFrom?.hideWhenEmpty !== true || (field.options || []).length > 0);
+    }
 }
 
 /**

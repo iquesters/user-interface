@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (27 Dec): two keys for form fields
+- **`showWhen` may be a list of conditions**: the field shows while all of them hold. One condition works as before.
+- **`"hideWhenEmpty": true` in `optionsFrom`**: someone the endpoint gives no choice doesn't get the field, and nothing is sent for it.
+
 ### Security (25 Dec): list values are shown as text
 - **HTML in a value (a name, a title) is shown as text in every list**, in the table view and in rows without a `row_component`. Before, it became part of the page.
 
