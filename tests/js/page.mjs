@@ -76,8 +76,8 @@ export class El {
     all() { return this.children.flatMap((c) => [c, ...c.all()]); }
 
     querySelectorAll(selector) {
-        const name = selector.match(/\[name="(.+)"\]/)?.[1];
-        return this.all().filter((el) => name !== undefined && el.name === name);
+        const names = [...selector.matchAll(/\[name="([^"]+)"\]/g)].map((match) => match[1]);
+        return this.all().filter((el) => names.includes(el.name));
     }
 
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }

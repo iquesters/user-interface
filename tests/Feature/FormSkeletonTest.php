@@ -43,6 +43,23 @@ class FormSkeletonTest extends TestCase
         $this->assertStringNotContainsString('width: 160px', $html);
     }
 
+    public function test_a_field_waiting_for_a_choice_is_not_drawn(): void
+    {
+        $long = fn (string $id, mixed $when) => ['id' => $id, 'type' => 'textarea', 'rows' => 7, 'label' => $id] + ($when ? ['showWhen' => $when] : []);
+        $count = function (string $slug, array $data = []) {
+            return substr_count(view('userinterface::components.form', ['id' => $slug, 'formData' => $data ? json_encode($data) : ''])->render(), 'calc(7 * 1.5rem');
+        };
+        $link = ['field' => 'booking', 'equals' => 'external'];
+        $here = ['field' => 'where', 'equals' => ['hall', '']];
+        $this->schema('one-condition', [$long('name', null), $long('link', $link)]);
+        $this->schema('several-conditions', [$long('name', null), $long('link', [$here, $link])]);
+
+        foreach (['one-condition', 'several-conditions'] as $slug) {
+            $this->assertSame([1, 2], [$count($slug), $count($slug, ['booking' => 'external'])], $slug);
+        }
+        $this->assertSame(1, $count('several-conditions', ['booking' => 'external', 'where' => 'online']));
+    }
+
     public function test_an_unknown_form_keeps_the_generic_placeholder(): void
     {
         $html = view('userinterface::components.form', ['id' => 'not-seeded', 'formData' => ''])->render();

@@ -64,19 +64,24 @@
             $skeletonValues = array_merge($skeletonValues, is_array($decodedData = json_decode((string) ($formData ?? ''), true)) ? $decodedData : []);
             $skeletonShown = function (array $field) use ($skeletonValues): bool {
                 $when = $field['showWhen'] ?? null;
-                if (! is_array($when) || ! isset($when['field']) || ! array_key_exists('equals', $when)) {
-                    return true;
-                }
-                $value = $skeletonValues[$when['field']] ?? null;
-                foreach ((array) $when['equals'] as $want) {
-                    if (is_bool($want)
-                        ? in_array($value, [true, 1, '1', 'true'], true) === $want
-                        : (string) ($value ?? '') === (string) $want) {
-                        return true;
+                // One condition, or a list: all of them.
+                foreach (is_array($when) ? (isset($when['field']) ? [$when] : $when) : [] as $condition) {
+                    if (! is_array($condition) || ! isset($condition['field']) || ! array_key_exists('equals', $condition)) {
+                        continue;
+                    }
+                    $value = $skeletonValues[$condition['field']] ?? null;
+                    $holds = false;
+                    foreach ((array) $condition['equals'] as $want) {
+                        $holds = $holds || (is_bool($want)
+                            ? in_array($value, [true, 1, '1', 'true'], true) === $want
+                            : (string) ($value ?? '') === (string) $want);
+                    }
+                    if (! $holds) {
+                        return false;
                     }
                 }
 
-                return false;
+                return true;
             };
             $skeletonFieldWidths = collect($decodedSchema['fields'] ?? [])
                 ->filter(fn ($field) => ! in_array($field['type'] ?? null, ['hidden', 'section'], true))
