@@ -78,10 +78,12 @@ async function fetchSessionJsonData(url) {
  * options that are not public never travel in the (public) schema.
  *
  * "hideWhenEmpty": true: someone the endpoint gives no choice doesn't get the
- * field at all (it isn't in their form, and not sent).
+ * field at all (it isn't in their form, and not sent). A request that failed
+ * isn't an answer: the field stays, without its options.
  */
 async function loadRemoteFieldOptions(formMeta, entityUid = null) {
     const fields = Array.isArray(formMeta?.fields) ? formMeta.fields : [];
+    const leftOut = new Set();
 
     await Promise.all(fields
         .filter(field => field?.optionsFrom?.url && !(Array.isArray(field.options) && field.options.length > 0))
@@ -95,14 +97,17 @@ async function loadRemoteFieldOptions(formMeta, entityUid = null) {
             if (field.optionsFrom.pickOnly === true && real.length === 1 && field.default === undefined) {
                 field.default = real[0].value;
             }
+            if (field.optionsFrom.hideWhenEmpty === true && Array.isArray(options) && real.length === 0) {
+                leftOut.add(field);
+            }
             // "empty": a first option for "nothing picked" (selects).
             if (typeof field.optionsFrom.empty === 'string') {
                 field.options.unshift({ value: '', label: field.optionsFrom.empty });
             }
         }));
 
-    if (fields.some(field => field?.optionsFrom?.hideWhenEmpty === true)) {
-        formMeta.fields = fields.filter(field => field?.optionsFrom?.hideWhenEmpty !== true || (field.options || []).length > 0);
+    if (leftOut.size) {
+        formMeta.fields = fields.filter(field => !leftOut.has(field));
     }
 }
 

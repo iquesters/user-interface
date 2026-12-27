@@ -59,13 +59,23 @@ test('without its input on the page, the record says; a new record has none', ()
 });
 
 test('a choice with nothing to choose is left out only when it asks for that', async () => {
-    const { context } = page(['form/data-providers.js'], { fetch: async (url) => answer({ success: true, data: url.includes('none') ? [] : [{ value: 'a', label: 'A' }] }) });
+    const { context } = page(['form/data-providers.js'], { fetch: async (url) => {
+        if (url === '/down') {
+            throw new Error('offline');
+        }
+
+        return url === '/error' ? answer({ success: false }, false) : answer({ success: true, data: url.includes('none') ? [] : [{ value: 'a', label: 'A' }] });
+    } });
     const meta = { fields: [
         { id: 'title' },
         { id: 'plain', optionsFrom: { url: '/none' } },
         { id: 'hidden', optionsFrom: { url: '/none', hideWhenEmpty: true } },
+        { id: 'hidden-with-empty', optionsFrom: { url: '/none', hideWhenEmpty: true, empty: 'None' } },
         { id: 'kept', optionsFrom: { url: '/some', hideWhenEmpty: true } },
+        // Not answered: who may choose must not lose the field.
+        { id: 'error', optionsFrom: { url: '/error', hideWhenEmpty: true } },
+        { id: 'offline', optionsFrom: { url: '/down', hideWhenEmpty: true } },
     ] };
     await context.loadRemoteFieldOptions(meta);
-    assert.deepEqual(meta.fields.map((field) => field.id), ['title', 'plain', 'kept']);
+    assert.deepEqual(meta.fields.map((field) => field.id), ['title', 'plain', 'kept', 'error', 'offline']);
 });
