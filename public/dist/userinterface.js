@@ -5672,6 +5672,12 @@ function applyModeOverrides(formMeta = {}) {
         }
     });
 
+    // Without an entity only the schema knows that its endpoint takes DELETE: "allowDelete": true in one of its modes.
+    if (!formMeta.entity && !(resolveFormTransportConfig(formMeta).endpoint
+        && Object.values(formMeta.modes || {}).some((mode) => mode?.allowDelete === true))) {
+        formMeta.allowDelete = false;
+    }
+
     return formMeta;
 }
 
@@ -6101,7 +6107,7 @@ async function switchFormMode(formElement, nextMode, formMeta) {
 
 async function handleFormDeleteAction(formElement, formMeta) {
     const entityUid = formElement.dataset.entityUid;
-    if (!entityUid || !formMeta.entity) {
+    if (!entityUid || (!formMeta.entity && !formMeta.endpoint)) {
         return;
     }
 
@@ -6123,22 +6129,26 @@ async function handleFormDeleteAction(formElement, formMeta) {
         const result = await submitDynamicFormRequest(endpoint, 'DELETE', {}, formElement);
         if (!result?.success) {
             console.error('Delete request failed.', { endpoint, result });
+            appendDynamicFormSubmitSummary(formElement, resolveDynamicFormMessage(result, 'This record could not be deleted.'));
             return;
         }
 
+        const message = resolveDynamicFormMessage(result, 'Record deleted successfully.');
         const detailContainer = formElement.closest('.inbox-detail-content');
-        const tableElement = document.querySelector('.lab-table');
+        // The list this record is in: a page may have several.
+        const listContainer = formElement.closest(TABLE_SELECTOR_INBOX_VIEW_CONTAINER);
+        const tableElement = listContainer?.__listTable?.__sourceTable || document.querySelector('.lab-table');
 
         if (detailContainer) {
-            detailContainer.innerHTML = `
-                <div class="alert alert-success m-2">
-                    Record deleted successfully.
-                </div>
-            `;
+            // The record is gone: an empty panel, and back to the list on small screens.
+            const panel = listContainer?.__rightPanel || detailContainer;
+            setInboxDetailOpen(panel, false);
+            panel.innerHTML = `<div class="${TABLE_CLASS_EMPTY_STATE}">${TABLE_MESSAGE_EMPTY_DETAIL}</div>`;
         }
 
         // A record open on the list page: drop it from the URL and refresh the list.
         if (detailContainer && tableElement?.__viewManager?.recordDeleted) {
+            notifyDynamicFormOutcome(formMeta, 'success', message);
             await tableElement.__viewManager.recordDeleted();
             return;
         }
@@ -6148,10 +6158,13 @@ async function handleFormDeleteAction(formElement, formMeta) {
         }
 
         if (tableElement && typeof $ !== 'undefined' && $.fn.DataTable && $.fn.DataTable.isDataTable(tableElement)) {
+            notifyDynamicFormOutcome(formMeta, 'success', message);
             $(tableElement).DataTable().ajax.reload(null, false);
             return;
         }
 
+        // Shown once the page has loaded again.
+        rememberDynamicFormFlash(formMeta, message);
         window.location.reload();
     } catch (error) {
         console.error('Delete request failed.', error);

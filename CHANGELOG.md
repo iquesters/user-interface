@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (28 Dec): Delete in a form
+- **A refused delete says why**, in the snackbar; before, nothing happened on the page.
+- **The list the record is in is read again**, on a page with several lists too, and the answer's message is shown in the snackbar. The panel closes on phones.
+- **No strip of the form under the button bar** in the record panel.
+- **A form with an endpoint and no entity can delete**, at that endpoint, where its schema has `"allowDelete": true` in a mode; before, its bin did nothing (e.g. a question on a community's membership form). Other forms without an entity show no bin any more.
+
 ### Added (27 Dec): two keys for form fields
 - **`showWhen` may be a list of conditions**: the field shows while all of them hold. One condition works as before.
 - **`"hideWhenEmpty": true` in `optionsFrom`**: someone the endpoint gives no choice doesn't get the field, and nothing is sent for it.
