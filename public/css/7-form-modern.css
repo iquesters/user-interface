@@ -152,6 +152,10 @@ form.needs-validation .invalid-feedback {
     border-top: 1px solid var(--bs-border-color-translucent);
     align-items: center;
 }
+/* In the record panel: over the panel's own padding (p-2) too, else the form shows under the bar. */
+.inbox-detail-content .lab-form-actions {
+    bottom: -0.5rem;
+}
 .lab-form-actions .btn {
     min-height: 2.5rem;
     padding-left: 1.1rem;
