@@ -10,7 +10,7 @@
     {{ $picture }}
     <div class="text-start overflow-hidden flex-grow-1">
         <div class="d-flex justify-content-between align-items-start gap-2">
-            <h6 class="mb-1 fw-semibold text-truncate">{{ $title }}</h6>
+            <h6 class="mb-0 lh-base fw-semibold text-truncate">{{ $title }}</h6>
             {{ $badge }}
         </div>
         <div class="small text-muted">{{ $slot }}</div>
