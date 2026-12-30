@@ -10,7 +10,9 @@
      * until the first rows are there; the <template>s give the scripts the same shapes for a page of
      * rows or a record that loads later (table-init.js).
      */
-    $schema = $table_schema->schema ?? [];
+    // Null: the list is switched off; the scripts then ask for it and say that it isn't found.
+    $forScripts = $table_schema->forScripts();
+    $schema = $forScripts ?? [];
     $urlMode = request()->query('mode');
     $defaultMode = in_array($schema['default_view_mode'] ?? 'table', ['inbox', 'split'], true) ? 'split' : 'table';
     $skeletonMode = in_array($urlMode, ['table', 'split'], true) ? $urlMode : $defaultMode;
@@ -41,7 +43,9 @@
 @endphp
 
 {{-- What the scripts need first, so that they ask only for the rows: the table and its components (table-init.js, table-providers.js). --}}
-<script type="application/json" data-table-schema="{{ $table_schema->uid }}">@json($schema)</script>
+@if ($forScripts !== null)
+    <script type="application/json" data-table-schema="{{ $table_schema->uid }}">@json($forScripts)</script>
+@endif
 <script type="application/json" data-component-templates>@json((object) $designs)</script>
 
 <template data-row-skeleton>{!! $rowSkeleton !!}</template>

@@ -230,6 +230,7 @@ async function renderSectionForm(body, section, record, onSaved, schema = null) 
     }
     form.__recordSkeleton = ownSkeleton ? schema.__recordSkeleton : null;
     form.dataset.recordSource = 'record-section';
+    form.dataset.recordUrl = tableRecordDataUrl(schema, record.uid) || '';
     form.dataset.formMode = section.mode === 'edit' ? 'edit' : 'view';
     await setupForm(form);
 

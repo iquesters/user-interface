@@ -1156,16 +1156,20 @@ async function renderFormViewComponent(container, formMeta, formElement, compone
 
     const uid = formElement.dataset.entityUid;
     container.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton(formElement) : '';
-    // A record section has its record already (the list's own address, not the entity API).
+    // A record section has its record already, from the table's data_url (recordUrl), else only the list's row.
     const given = formElement.dataset.recordSource === 'record-section' ? formElement.__entityDataCache : null;
+    const givenFrom = formElement.dataset.recordUrl;
 
     const endpoint = formMeta.dataEndpoint
         ? formMeta.dataEndpoint.replace('{uid}', encodeURIComponent(uid))
         : (formMeta.entity && typeof entityRecordUrl === 'function' ? entityRecordUrl('show', formMeta.entity, uid) : null);
 
+    // Not asked for again when it came from there, or when the form names no address of its own.
+    const isWhole = given && (!endpoint || (givenFrom && (!formMeta.dataEndpoint || endpoint === givenFrom)));
+
     const [template, record] = await Promise.all([
         fetchComponentTemplate(componentName, null),
-        given || (endpoint && typeof fetchSessionJsonData === 'function' ? fetchSessionJsonData(endpoint) : null),
+        !isWhole && endpoint && typeof fetchSessionJsonData === 'function' ? fetchSessionJsonData(endpoint) : null,
     ]);
 
     if (!template?.success || !template.html) {
@@ -1174,7 +1178,7 @@ async function renderFormViewComponent(container, formMeta, formElement, compone
         return false;
     }
 
-    const row = record && typeof record === 'object' && !Array.isArray(record) ? { uid, ...record } : { uid };
+    const row = record && typeof record === 'object' && !Array.isArray(record) ? { uid, ...given, ...record } : { uid, ...given };
     container.innerHTML = hydrateComponentTemplate(template.html, template.bindings || {}, row);
 
     if (typeof initializeDetailViewScripts === 'function') {

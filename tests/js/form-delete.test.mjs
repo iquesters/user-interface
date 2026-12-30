@@ -33,6 +33,35 @@ test('a deleted record leaves its own list, with the answer\'s message', async (
     assert.match(panel.innerHTML, /Select an item/);
 });
 
+test("a section's component reads the form's own address, but not twice what the list has given", async () => {
+    const asked = [];
+    const { context } = open({});
+    Object.assign(context, {
+        fetchComponentTemplate: async () => ({ success: true, html: 'x', bindings: {} }),
+        fetchSessionJsonData: async (url) => { asked.push(url); return { roles: 'Admin' }; },
+        hydrateComponentTemplate: (html, bindings, record) => JSON.stringify(record),
+    });
+    const show = async (formMeta, recordUrl, recordSource = 'record-section') => {
+        asked.length = 0;
+        const container = new El('div');
+        await context.renderFormViewComponent(container, formMeta, { dataset: { entityUid: 'a', recordSource, recordUrl }, __entityDataCache: { uid: 'a', name: 'Ann', roles: 'old' } }, 'x.details');
+        return [JSON.parse(container.innerHTML), [...asked]];
+    };
+    const given = { uid: 'a', name: 'Ann', roles: 'old' };
+    const fresh = { uid: 'a', name: 'Ann', roles: 'Admin' };
+
+    // Its own address: read, over what the list has.
+    assert.deepEqual(await show({ dataEndpoint: '/people/{uid}' }, ''), [fresh, ['/people/a']]);
+    assert.deepEqual(await show({ dataEndpoint: '/people/{uid}' }, '/people/data/a'), [fresh, ['/people/a']]);
+    // The address the record came from, or none of its own: not again.
+    assert.deepEqual(await show({ dataEndpoint: '/people/data/{uid}' }, '/people/data/a'), [given, []]);
+    assert.deepEqual(await show({ entity: 'people' }, '/people/data/a'), [given, []]);
+    assert.deepEqual(await show({}, ''), [given, []]);
+    // Only the list's row, and an entity: the entity's record, as on a page of its own.
+    assert.deepEqual(await show({ entity: 'people' }, ''), [fresh, ['/show/people/a']]);
+    assert.deepEqual(await show({ entity: 'people' }, undefined, undefined), [{ uid: 'a', name: 'Ann', roles: 'Admin' }, ['/show/people/a']]);
+});
+
 test("the record's uid is one part of the form's address, whatever it holds", () => {
     const { context } = open({});
     assert.equal(context.recordEndpoint('/events/{uid}/crew', '01ABC'), '/events/01ABC/crew');

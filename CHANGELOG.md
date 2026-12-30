@@ -7,6 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ### Fixed (30 Dec): after the review
 - **The uid in a form's address is encoded**, and *Create* on a list of one record (`uid_from`) takes only a value that looks like a uid: with anything else in the page's address there is no button. A made-up link could send the form to another address of the site.
+- **A list that is switched off isn't shown** at its address, as before the page brought its own table (`TableSchema::forScripts()`, the same for the page and the API).
+- **A form in a record section reads its own `dataEndpoint` again** for its view component, unless the list has given the record from there; it could show old values after another section was saved.
+- `TableComponents::give()` notes the system as who changed the list.
 - **A part of an opened record that can't be loaded says so** instead of showing its placeholder for ever.
 
 ### Added (30 Dec): more in a record component, and placeholders of its own shape

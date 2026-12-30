@@ -4,6 +4,7 @@ namespace Iquesters\UserInterface\Support;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Iquesters\Foundation\Support\Author;
 
 /**
  * For a module's seeder: gives a list that is already in the database (a live site) its record
@@ -45,6 +46,7 @@ final class TableComponents
 
         return DB::table('table_schemas')->where('id', $found->id)->update([
             'schema' => json_encode($new, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'updated_by' => Author::SYSTEM,
             'updated_at' => now(),
         ]) > 0;
     }

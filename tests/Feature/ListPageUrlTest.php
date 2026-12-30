@@ -44,6 +44,24 @@ class ListPageUrlTest extends TestCase
         $this->get("/list/{$table->uid}?event=01ABC")->assertOk()->assertSee('data-form="demo-add"', false)->assertDontSee('data-uid=', false);
     }
 
+    public function test_the_page_brings_its_table_as_the_api_gives_it_and_not_one_that_is_switched_off(): void
+    {
+        $table = $this->table();
+        $this->actingAs($this->makeUser('super-admin'));
+        $table->update(['schema' => ['dt-options' => json_encode(['columns' => [['data' => 'name']]])] + $table->schema]);
+
+        $html = $this->get("/list/{$table->uid}")->assertOk()->getContent();
+        $this->assertSame(1, preg_match('#data-table-schema="'.$table->uid.'">(.*?)</script>#s', $html, $found));
+        $schema = json_decode($found[1], true);
+        $this->assertSame([['data' => 'name']], $schema['dt-options']['columns']);
+        $this->assertSame($schema, $this->getJson("/api/user-interface/v1/auth/table/{$table->uid}")->assertOk()->json('response_schema.data'));
+
+        // Switched off: the scripts ask, and are told that there is none.
+        $table->update(['status' => 'inactive']);
+        $this->get("/list/{$table->uid}")->assertOk()->assertDontSee('data-table-schema=', false);
+        $this->getJson("/api/user-interface/v1/auth/table/{$table->uid}")->assertOk()->assertJsonPath('response_schema.data.message', 'Table schema not found');
+    }
+
     public function test_the_list_page_serves_its_mode_and_record_urls(): void
     {
         $table = $this->table();

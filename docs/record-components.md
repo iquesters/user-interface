@@ -100,6 +100,8 @@ List several paths to fall back from one to the next.
   2. otherwise the entity API (`show`) of the form's entity;
   3. in a table, the deprecated `details_source` still wins when set.
 
+  In a record section, the table's `data_url` has given the record already: it isn't asked for again when the form has no `dataEndpoint`, or the same address. Another `dataEndpoint` is read, and its values come over the record's.
+
 A business entity record carries readable names of its references in `labels`:
 
 ```json
