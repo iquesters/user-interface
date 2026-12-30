@@ -155,3 +155,22 @@ test("a section has the whole record only when the list's address gave it", asyn
     await show(record);
     assert.equal(form.dataset.recordUrl, '');
 });
+
+test("a Create popup for a record (uid_from) doesn't look for a record of its own", async () => {
+    const names = new Proxy({}, { get: (_, key) => String(key) });
+    const asked = [];
+    const { context } = page(['table/table-constants.js', 'form/form.js'], {
+        addEventListener() {}, HTML_TAG: names, INPUT_TYPE: names, ATTR_CONS: names, STYLE_CLASS: names,
+    });
+    Object.assign(context, {
+        isTableRowForOwnRecord: () => false,
+        fetchFormRecord: async (formMeta, uid) => { asked.push(`${formMeta.formMode} ${uid}`); return null; },
+        loadRemoteFieldOptions: async () => { throw new Error('far enough'); },
+    });
+    for (const formMode of ['create', 'edit']) {
+        const form = new El('form');
+        form.dataset.entityUid = 'event-1';
+        await assert.rejects(context.renderFormForModal(form, { id: 'room-add', entity: 'event_rooms', formMode }), /far enough/);
+    }
+    assert.deepEqual(asked, ['edit event-1']);
+});

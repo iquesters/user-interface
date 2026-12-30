@@ -1235,7 +1235,8 @@ async function renderFormForModal(formElement, formMeta) {
         entityData = formData;
     }
 
-    if (!entityData && entityUId) {
+    // Creating for a record ("uid_from"): the uid is that record's, there is none of the form's own yet.
+    if (!entityData && entityUId && formMeta.formMode !== 'create') {
         entityData = await fetchFormRecord(formMeta, entityUId);
     }
 
