@@ -92,6 +92,19 @@ test("an opened record keeps its own shape until its form is there; the other se
     assert.equal(isSkeletonSection({ __recordSkeleton: '<i></i>', record: [component, view] }, view), false);
 });
 
+test("a section whose form can't be loaded says so instead of loading for ever; drawn again, it stays as it was", async () => {
+    const context = load({ setupForm() {} });
+    context.fetchHtmlComponent = async () => ({ success: false, message: 'Server error' });
+    const section = { form: 'b' };
+    const schema = { __recordSkeleton: '<i></i>', record: [section] };
+
+    await assert.rejects(context.renderSectionForm({ innerHTML: '' }, section, { uid: 'a' }, null, schema), /Server error/);
+    await assert.rejects(context.renderSectionForm({ innerHTML: '' }, section, { uid: 'a' }, null), /Server error/);
+    const shown = { innerHTML: '<form></form>' };
+    await context.renderSectionForm(shown, section, { uid: 'a' }, null, schema);
+    assert.equal(shown.innerHTML, '<form></form>');
+});
+
 test('a component the page brought is not asked for; another one is', async () => {
     const asked = [];
     const parsed = (html) => ({ innerHTML: html, content: { querySelector: () => null } });

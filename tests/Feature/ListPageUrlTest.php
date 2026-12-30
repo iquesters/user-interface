@@ -34,7 +34,8 @@ class ListPageUrlTest extends TestCase
 
         $create(['uid_from' => 'event']);
         $this->get("/list/{$table->uid}?event=01ABC")->assertOk()->assertSee('data-form="demo-add"', false)->assertSee('data-uid="01ABC"', false);
-        foreach (['', '?event=', '?event[]=01ABC', '?other=01ABC'] as $query) {
+        // Nor with something that is no uid: it goes into the address the form is sent to.
+        foreach (['', '?event=', '?event[]=01ABC', '?other=01ABC', '?event=../admin/x%3F', '?event=..', '?event=01%0AABC', '?event=a%23b'] as $query) {
             $this->get("/list/{$table->uid}{$query}")->assertOk()->assertDontSee('id="createRecordBtn"', false);
         }
 
@@ -81,8 +82,10 @@ class ListPageUrlTest extends TestCase
         $this->actingAs($this->makeUser('super-admin'));
         $split = 'data-skeleton-mode="split" class="ui-split-skeleton';
 
+        $tablePlaceholder = '<th><span class="placeholder rounded"';
+
         // Default (table view): the table placeholder shows, the split one is hidden.
-        $this->get("/list/{$table->uid}")->assertOk()
+        $this->get("/list/{$table->uid}")->assertOk()->assertSee($tablePlaceholder, false)
             ->assertSee('data-skeleton-mode="table" class="flex-grow-1 overflow-hidden "', false)
             ->assertSee($split.'  d-none', false);
 
@@ -92,7 +95,7 @@ class ListPageUrlTest extends TestCase
 
         // Table view with a record: the record full width, no table placeholder.
         $this->get("/list/{$table->uid}/view/form/demo-form/data/01ABC")->assertOk()
-            ->assertDontSee('bg-secondary bg-opacity-25 rounded col-3 p-3', false);
+            ->assertDontSee($tablePlaceholder, false);
     }
 
     public function test_the_form_api_names_the_form_and_finds_it_by_uid_too(): void

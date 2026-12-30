@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (30 Dec): after the review
+- **The uid in a form's address is encoded**, and *Create* on a list of one record (`uid_from`) takes only a value that looks like a uid: with anything else in the page's address there is no button. A made-up link could send the form to another address of the site.
+- **A part of an opened record that can't be loaded says so** instead of showing its placeholder for ever.
+
 ### Added (30 Dec): more in a record component, and placeholders of its own shape
 - **A record component can hold a list** (`"type": "list"`): an order's items, a ticket list, a history; each item is a small component of its own.
 - **And a part its module draws itself** (`"type": "html"`): an event's menus, a venue's seat plan. Only an address of this site, only in an opened record. It can sit in a section of its own (`"template"`) and show only for some records (`"when"`).

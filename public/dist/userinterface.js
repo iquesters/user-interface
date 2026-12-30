@@ -5615,6 +5615,11 @@ function resolveFormInfoConfig(formMeta = {}) {
     };
 }
 
+/** The form's address for its record: the uid stays one part of the path, whatever it holds. */
+function recordEndpoint(endpoint, uid) {
+    return endpoint ? endpoint.replace('{uid}', encodeURIComponent(uid || '')) : null;
+}
+
 function resolveFormTransportConfig(formMeta = {}) {
     const modeConfig = resolveModeConfig(formMeta);
 
@@ -6363,9 +6368,7 @@ async function setupForm(formElement) {
 
     const transportConfig = resolveFormTransportConfig(formMeta);
     formMeta.method = transportConfig.method;
-    formMeta.endpoint = transportConfig.endpoint
-        ? transportConfig.endpoint.replace('{uid}', formElement.dataset.entityUid || '')
-        : null;
+    formMeta.endpoint = recordEndpoint(transportConfig.endpoint, formElement.dataset.entityUid);
     formElement.__formMeta = formMeta;
     // This form element itself (not saved with the settings): another form with the same id on the
     // page (e.g. an "Add a venue" form above a venue's record) must not be the one filled in.
@@ -12784,12 +12787,17 @@ async function renderSectionForm(body, section, record, onSaved, schema = null) 
         return;
     }
     const ownSkeleton = isSkeletonSection(schema, section) && typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton(schema) : '';
-    if (ownSkeleton && !body.innerHTML) {
+    const first = !body.innerHTML;
+    if (ownSkeleton && first) {
         body.innerHTML = ownSkeleton;
     }
     const result = await fetchHtmlComponent(section.form, record.uid);
     if (!result?.success || !result.html) {
-        return;
+        // Drawn again after a change: what is there stays. Else renderRecordSections() says so.
+        if (!first) {
+            return;
+        }
+        throw new Error(result?.message || 'The form could not be loaded.');
     }
     body.innerHTML = result.html;
 

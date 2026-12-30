@@ -33,6 +33,14 @@ test('a deleted record leaves its own list, with the answer\'s message', async (
     assert.match(panel.innerHTML, /Select an item/);
 });
 
+test("the record's uid is one part of the form's address, whatever it holds", () => {
+    const { context } = open({});
+    assert.equal(context.recordEndpoint('/events/{uid}/crew', '01ABC'), '/events/01ABC/crew');
+    assert.equal(context.recordEndpoint('/events/{uid}/crew', '../admin/x?'), '/events/..%2Fadmin%2Fx%3F/crew');
+    assert.equal(context.recordEndpoint('/events', undefined), '/events');
+    assert.equal(context.recordEndpoint(null, '01ABC'), null);
+});
+
 test('a form with only an endpoint deletes there', async () => {
     const { context, form, did } = open({ success: true, message: 'Question removed.' });
     await context.handleFormDeleteAction(form, { endpoint: '/community/fields/r-1', method: 'PUT' });

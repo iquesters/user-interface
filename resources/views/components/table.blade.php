@@ -23,11 +23,11 @@
         }
     }
     // "uid_from": the page's query parameter with the {uid} of the form's addresses (one event's list:
-    // ?event=…). Without it there is nothing to add to: no button.
+    // ?event=…). Without it, or with something that is no uid, there is nothing to add to: no button.
     $createUid = null;
     if ($create && ! empty($create['uid_from'])) {
         $createUid = request()->query($create['uid_from']);
-        if (! is_string($createUid) || $createUid === '') {
+        if (! is_string($createUid) || ! preg_match('/^[A-Za-z0-9_-]+$/D', $createUid)) {
             $create = null;
         }
     }

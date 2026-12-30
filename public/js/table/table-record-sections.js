@@ -200,12 +200,17 @@ async function renderSectionForm(body, section, record, onSaved, schema = null) 
         return;
     }
     const ownSkeleton = isSkeletonSection(schema, section) && typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton(schema) : '';
-    if (ownSkeleton && !body.innerHTML) {
+    const first = !body.innerHTML;
+    if (ownSkeleton && first) {
         body.innerHTML = ownSkeleton;
     }
     const result = await fetchHtmlComponent(section.form, record.uid);
     if (!result?.success || !result.html) {
-        return;
+        // Drawn again after a change: what is there stays. Else renderRecordSections() says so.
+        if (!first) {
+            return;
+        }
+        throw new Error(result?.message || 'The form could not be loaded.');
     }
     body.innerHTML = result.html;
 
