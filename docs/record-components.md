@@ -54,8 +54,36 @@ A component is HTML with `__PLACEHOLDER__` tokens, plus a `<script type="applica
 |---|---|
 | `text` | the first non-empty value of `paths` (or `fallback`) |
 | `template` | `template` with `__FIELD__` tokens from `fields` (or `fallback_template` when `condition` is empty) |
-| `key_value_rows` | one `row_template` per row that has a value |
+| `key_value_rows` | one `row_template` (`__LABEL__`, `__VALUE__`, `__ICON__` from the row's `icon`) per row that has a value |
 | `badges` | one badge per item of a value or list, e.g. role names, inside `template` (`__BADGES__`) |
+| `list` | one `item` per entry of a list of the record (an order's items), inside `template` (`__ITEMS__`), or `fallback_template` without any. An item is a small component of its own: `{"html": "<li>__NAME__</li>", "bindings": {…}}`, its paths read from that entry |
+| `html` | a part the module draws itself for this record: `{"type": "html", "url": "/events/manage/{uid}/links"}`. For `details` only (one request each), and only an address of this site. `template` is what goes around it, e.g. a section (`RecordParts::section('map', 'Seat plan', '__HTML__')`); `when` (`{"school_records": "1"}`) shows it only for records with that value |
+
+**The same structure in every list.** A row starts from `<x-userinterface::record-summary title="__NAME__">` and an opened record from `<x-userinterface::record-header title="__NAME__">`: the name, its status badge and the lines below, as `user.summary` and `user.details` have. Colours may differ. Records that can have an image (events, people) add `picture="__PICTURE__"`: a round picture, with the initials for one without an image, so every row looks the same. Records that never have one (orders) leave it out. An opened record goes on in parts:
+
+- `<x-userinterface::record-stat>`: a number that counts most, as a coloured tile with its icon;
+- `<x-userinterface::record-section icon="ticket" title="Passes">`: an icon, a title and the content. `tone="primary"` (or `success`, `warning`, `danger`, `info`, `secondary`) gives a soft background to the one or two that matter most; the others stay plain. **Blue is only for what can be pressed**: icons and titles that aren't links have the text's colour. An opened record is for reading, so no icon that looks like a control (a switch, a search glass, a close cross). `flush` for rows with their own padding, `fold` for a long part that starts closed (its bar says *Show* / *Hide*);
+- `<x-userinterface::record-more title="More about this item">` (`RecordParts::more()`): a little more about one thing, behind a small button.
+
+`Support\RecordParts` makes the bindings they share. Write the bindings as an array in PHP:
+
+```blade
+@use('Iquesters\UserInterface\Support\RecordParts')
+@php
+    $bindings = [
+        '__STATUS__' => RecordParts::status(),                       // the badge component; status_tone is its variant: draft, published, active, approved, waiting, cancel, inactive…
+        '__PICTURE__' => RecordParts::picture(['cover_url'], ['title']),
+        '__WHEN__' => RecordParts::text('calendar', ['when']),       // an icon and a value
+        '__PEOPLE__' => RecordParts::stat('users', 'People', ['people_label']),
+        '__LINES__' => ['type' => 'list', 'paths' => ['lines'], 'template' => RecordParts::section('ticket', 'Passes', '__ITEMS__', ['tone' => 'primary']), 'item' => […]], // a section only when there are some
+        '__INFO__' => RecordParts::rows([['building', 'Organisation', ['organisation']]]),
+    ];
+@endphp
+…
+<script type="application/json" data-component-bindings>@json($bindings)</script>
+```
+
+**While it loads** the placeholder is made from the component itself (`Support\ComponentSkeleton`): its HTML with a grey bar for each value and each of its own words, without icons and colours. Nothing in it can be read before the record is there. A binding can say its bar: `"skeleton": "6rem"` (width), `"fill"` (as big as what it is in, e.g. a cover), `{"circle": 40}` (a round picture) or `false` (nothing). A value that isn't always there (a `template` without `fallback_template`) has no bar unless it says one.
 
 **Paths:**
 - `name` reads a field;
@@ -89,6 +117,16 @@ So `{"type": "badges", "paths": ["labels.roles"]}` shows a user's roles. Nothing
 - override a module's file with the same key, with no schema change.
 
 Rules for stored components: HTML and bindings only (never Blade or PHP), values inserted as text, edited by admins.
+
+## A list that is already in the database
+
+A module's seeder writes a table schema once; an install made earlier keeps the old one. The seeder gives it the components, and keeps what an admin set:
+
+```php
+TableComponents::give('order-table', 'order.summary', [
+    [['html' => '/orders/{uid}/summary', 'title' => 'Order'], ['component' => 'order.details']], // [the section it had, the one it gets]
+]);
+```
 
 ## List page URLs
 

@@ -5,6 +5,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (30 Dec): more in a record component, and placeholders of its own shape
+- **A record component can hold a list** (`"type": "list"`): an order's items, a ticket list, a history; each item is a small component of its own.
+- **And a part its module draws itself** (`"type": "html"`): an event's menus, a venue's seat plan. Only an address of this site, only in an opened record. It can sit in a section of its own (`"template"`) and show only for some records (`"when"`).
+- **One structure for every list row and opened record**: the components `record-summary` and `record-header` (the name, the status badge, the lines below, as for users; a round picture for records that can have an image), `record-section` (an icon and a title, coloured when it matters most) `record-more` (a little more behind a small button) and `record-stat` (a number as a coloured tile), with `Support\RecordParts` for their bindings.
+- **A list shows one placeholder until its first rows are there** (it went blank, then showed a second one with round pictures no list had). Rows that load later (next page, search) and an opened record have the list's own shape too.
+- **While a list or a record loads, the placeholder has the shape of that list**: its row and details component, or its columns, as grey bars only: no words, icons or colours. Before, every list showed the round picture of the Users list. A binding can say its bar's width (`"skeleton"`).
+- **A list page brings its table and its components with it**: the browser asks only for the rows (it made three requests, one after the other), and for the record when one is opened.
+- **An opened record shown as a component has a bin only when its form allows it** (`"allowDelete": false` in the view mode: none).
+- **A list keeps its height with any number of rows**: the frame around the rows goes down to the page numbers, in both views and while loading. It ended below the last row.
+- **A form's placeholder is grey like the others**, and the title of a record section comes together with its content. The forms of an opened record are read at the same time as the record.
+- **A form in a record section shows its view component** with the record already loaded, and keeps its Edit button.
+- `Support\TableComponents::give()` for a module's seeder: a list already in the database gets its components; what an admin set stays.
+
+### Fixed (30 Dec): badges in a chosen row
+- **A badge keeps its colour in the chosen row** of the split view; a grey one could hardly be read.
+- **The badge component has a yellow variant, `waiting`** (`text-bg-waiting`), beside `draft`, `published`/`active`/`approved`, `deleted` and `cancel`.
+
 ### Added (30 Dec): Create on a list of one record
 - **`"uid_from"` in a table schema's `"create"`**: the name of the page's query parameter with the record the new one belongs to (`/list/{table}?event={uid}`). The form in the popup gets it as `{uid}` in its addresses. Without the parameter there is no button. Lists without the key work as before.
 

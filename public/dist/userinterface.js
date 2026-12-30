@@ -5729,7 +5729,7 @@ function buildFormRoute(formId, entityUid, mode = 'view') {
 function buildFormSkeletonElement(schema = null, formMode = 'edit') {
     const meta = schema ? applyModeOverrides({ ...schema, formMode }) : { formMode };
     const readOnly = formMode === 'view';
-    const bar = (classes, style) => `<div class="bg-info-subtle rounded ${classes}" style="${style}"></div>`;
+    const bar = (classes, style) => `<div class="bg-secondary bg-opacity-25 rounded ${classes}" style="${style}"></div>`;
 
     const skeleton = document.createElement(HTML_TAG.DIV);
     skeleton.className = 'form-skeleton placeholder-wave w-100 p-1';
@@ -5763,7 +5763,7 @@ function buildFormSkeletonElement(schema = null, formMode = 'edit') {
         if (!isSpacer && readOnly && field.type === 'image') {
             // Picture (renderReadOnlyImage): label line + square.
             const maxWidth = field.maxWidth || '240px';
-            col.innerHTML = `<div class="py-1">${bar('col-3', 'height: 0.75rem;')}<div class="mt-2 bg-info-subtle rounded" style="max-width: ${maxWidth}; aspect-ratio: ${field.aspectRatio || '1 / 1'};"></div></div>`;
+            col.innerHTML = `<div class="py-1">${bar('col-3', 'height: 0.75rem;')}<div class="mt-2 bg-secondary bg-opacity-25 rounded" style="max-width: ${maxWidth}; aspect-ratio: ${field.aspectRatio || '1 / 1'};"></div></div>`;
         } else if (!isSpacer && readOnly) {
             // Details grid (renderReadOnlyField): small label line, value line, no divider.
             col.innerHTML = `<div class="py-1">${bar('col-3', 'height: 0.75rem;')}<div class="mt-2">${bar('col-7', 'height: 1.1rem;')}</div></div>`;
@@ -6622,7 +6622,9 @@ async function renderFormViewComponent(container, formMeta, formElement, compone
     }
 
     const uid = formElement.dataset.entityUid;
-    container.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton() : '';
+    container.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton(formElement) : '';
+    // A record section has its record already (the list's own address, not the entity API).
+    const given = formElement.dataset.recordSource === 'record-section' ? formElement.__entityDataCache : null;
 
     const endpoint = formMeta.dataEndpoint
         ? formMeta.dataEndpoint.replace('{uid}', encodeURIComponent(uid))
@@ -6630,7 +6632,7 @@ async function renderFormViewComponent(container, formMeta, formElement, compone
 
     const [template, record] = await Promise.all([
         fetchComponentTemplate(componentName, null),
-        endpoint && typeof fetchSessionJsonData === 'function' ? fetchSessionJsonData(endpoint) : null,
+        given || (endpoint && typeof fetchSessionJsonData === 'function' ? fetchSessionJsonData(endpoint) : null),
     ]);
 
     if (!template?.success || !template.html) {
@@ -11882,7 +11884,7 @@ class ViewModeManager {
         }
         const panel = this.inboxContainer()?.__rightPanel;
         if (panel && typeof renderRecordSkeleton === 'function') {
-            panel.innerHTML = renderRecordSkeleton();
+            panel.innerHTML = renderRecordSkeleton(this.schema);
             setInboxDetailOpen(panel, true);
         }
 
@@ -11978,7 +11980,13 @@ class ViewModeManager {
 
     async reRenderView() {
         window.uiDebug?.(TABLE_LOG_START_VIEW_RERENDER);
-        
+
+        // Fetched while the old view still shows, so there is no empty moment.
+        if (this.currentViewMode === VIEW_MODE_INBOX || this.recordFull) {
+            await ensureSummaryComponentTemplate(this.schema);
+        }
+        removeTableSkeleton(this.tableElement);
+
         // Destroy existing DataTable if it exists
         if ($.fn.DataTable && $.fn.DataTable.isDataTable(this.tableElement)) {
             window.uiDebug?.(TABLE_LOG_DESTROYING_DATATABLE);
@@ -12041,7 +12049,6 @@ class ViewModeManager {
         
         // Re-render based on current view mode (a full width record uses the split layout, list hidden)
         if (this.currentViewMode === VIEW_MODE_INBOX || this.recordFull) {
-            await ensureSummaryComponentTemplate(this.schema);
             renderInboxView(
                 this.tableElement,
                 this.cache,
@@ -12097,8 +12104,9 @@ async function initLabTable(tableElement) {
 
     window.uiDebug?.(`${TABLE_LOG_INITIALIZING_TABLE} ${slug}`);
     
-    // Fetch schema using API client
-    const schemaResponse = await apiClient.get(uiApiUrl(`auth/table/${slug}`));
+    // The list page brings its table's schema; another page's table is asked for.
+    const own = pageJson(`script[data-table-schema="${CSS.escape(slug)}"]`);
+    const schemaResponse = own ? { success: true, data: own } : await apiClient.get(uiApiUrl(`auth/table/${slug}`));
     
     if (!schemaResponse.success || !schemaResponse.data) {
         removeTableSkeleton(tableElement);
@@ -12111,6 +12119,11 @@ async function initLabTable(tableElement) {
     if (tableElement.dataset.dataUrl) {
         schema.data_url = tableElement.dataset.dataUrl;
     }
+    // The placeholder of an opened record, made by the page from its component (ui/inc/list-skeleton).
+    // And one row's, for a page of rows that loads later (showTableLoader).
+    const shape = (name) => tableElement.closest(TABLE_SELECTOR_LAB_TABLE_SHELL)?.querySelector(`template[data-${name}-skeleton]`)?.innerHTML.trim() || null;
+    schema.__recordSkeleton = shape('record');
+    schema.__rowSkeleton = shape('row');
     const entity = schema.entity;
     const dtSchemaConfig = schema["dt-options"] || {};
     const entriesPerPage = schema.entries_per_page || 10;
@@ -12149,23 +12162,30 @@ async function initLabTable(tableElement) {
 
     tableElement.__defaultPageLength = entriesPerPage;
 
-    removeTableSkeleton(tableElement);
-    // Render the initial view (URL ?mode, stored preference or default)
+    // Render the initial view (URL ?mode, stored preference or default), under the page's placeholder.
     if (viewManager.currentViewMode === VIEW_MODE_INBOX || viewManager.recordFull) {
         await ensureSummaryComponentTemplate(schema);
+        holdTableSkeleton(tableElement);
         renderInboxView(tableElement, cache, mergedConfig, entity, schema);
         viewManager.markRecordFull();
     } else {
+        holdTableSkeleton(tableElement);
         renderLazyDataTable(tableElement, cache, mergedConfig, entity);
     }
+    // One placeholder, then the rows: nothing in between.
+    $(viewManager.inboxContainer()?.__listTable || tableElement).one('draw.dt', () => removeTableSkeleton(tableElement));
 
     // The URL shows the mode in use (a stored preference too), then opens
     // what it names: a record (reload, shared link) or the create form.
     viewManager.writeModeToUrl(viewManager.currentViewMode);
     const urlState = typeof parseTableUrl === 'function' ? parseTableUrl() : null;
     if (viewManager.urlRecordUid(urlState)) {
-        await viewManager.openRecordFromUrl(urlState);
+        // The record's panel has its own placeholder, the same shape: it doesn't wait for the list.
+        const opening = viewManager.openRecordFromUrl(urlState);
+        removeTableSkeleton(tableElement);
+        await opening;
     } else if (urlState?.action === 'create' && typeof applyCreateFormUrl === 'function') {
+        removeTableSkeleton(tableElement);
         applyCreateFormUrl(urlState);
     }
 
@@ -12185,6 +12205,15 @@ async function initLabTable(tableElement) {
 // ---------------------------
 
 ;/* ---- js/table/table-providers.js ---- */
+/**
+ * The page's placeholder stays, on top, while the list builds below it (its measures need it laid
+ * out); removeTableSkeleton() takes it away once the first rows are there.
+ */
+function holdTableSkeleton(tableElement) {
+    tableElement.closest(TABLE_SELECTOR_LAB_TABLE_SHELL)?.querySelector(TABLE_SELECTOR_TABLE_SKELETON)?.classList.add('table-skeleton-over');
+    tableElement.classList.remove(TABLE_CLASS_HIDDEN);
+}
+
 function removeTableSkeleton(tableElement) {
     const shell = tableElement.closest(TABLE_SELECTOR_LAB_TABLE_SHELL);
     const skeleton = shell?.querySelector(TABLE_SELECTOR_TABLE_SKELETON);
@@ -12306,6 +12335,16 @@ async function fetchHtmlComponent(formSchemaId, entityUid = null, componentName 
     };
 }
 
+/** What the page itself brings as JSON in a <script>; null without it. */
+function pageJson(selector) {
+    try {
+        return JSON.parse(document.querySelector?.(selector)?.textContent || 'null');
+    } catch (error) {
+        console.warn('The page\'s own data can\'t be read', selector, error);
+        return null;
+    }
+}
+
 async function fetchComponentTemplate(componentName, schemaId = null) {
     const cacheKey = getComponentTemplateCacheKey(componentName, schemaId);
 
@@ -12313,8 +12352,11 @@ async function fetchComponentTemplate(componentName, schemaId = null) {
         return componentTemplateCache.get(cacheKey);
     }
 
-    const endpoint = `${TABLE_API_COMPONENT_TEMPLATE_PREFIX}${encodeURIComponent(componentName)}`;
-    const response = await apiClient.get(endpoint);
+    // The list page brings the components it starts with: no request for those.
+    const own = pageJson('script[data-component-templates]')?.[componentName];
+    const response = own
+        ? { success: true, data: { html: own, component: componentName } }
+        : await apiClient.get(`${TABLE_API_COMPONENT_TEMPLATE_PREFIX}${encodeURIComponent(componentName)}`);
 
     if (!response.success || !response.data?.html) {
         return {
@@ -12551,7 +12593,8 @@ async function loadOlderHistory(button) {
  *   ]
  *
  * - form: a form schema (slug or uid) in "view" or "edit" mode; its {uid} is the record's.
- * - component: a registered record component (hydrated with the record).
+ * - component: a registered record component (hydrated with the record). A form section whose form
+ *   has one for its view mode ("modes.view.component") shows it too, with the form's Edit button.
  * - html: a URL ("{uid}" replaced) whose HTML the module renders for the record,
  *   for parts that are lists (files, history) rather than a form or a card.
  * - when: shown only when the record's field has one of the values.
@@ -12621,10 +12664,14 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
         return false;
     }
 
-    if (typeof renderRecordSkeleton === 'function') {
-        contentContainer.innerHTML = renderRecordSkeleton();
+    if (typeof renderComponentSkeleton === 'function') {
+        contentContainer.innerHTML = renderComponentSkeleton(schema);
     }
 
+    // The forms' schemas are read meanwhile, not one after the other once the record is there.
+    if (typeof getFormSchema === 'function') {
+        sections.filter((section) => section.form).forEach((section) => Promise.resolve(getFormSchema(section.form)).catch(() => {}));
+    }
     const record = await loadSectionRecord(schema, row);
     const visible = sections.filter((section) => recordSectionVisible(section, record));
     contentContainer.innerHTML = '';
@@ -12637,10 +12684,11 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
     for (const section of visible) {
         const wrapper = document.createElement('section');
         wrapper.className = 'ui-record-section mb-3 pb-3 border-bottom';
-        if (section.title) {
-            const heading = document.createElement('h6');
-            heading.className = 'fs-6 mb-2';
-            heading.textContent = section.title;
+        const heading = section.title ? document.createElement('h6') : null;
+        if (heading) {
+            heading.className = 'fs-6 mb-2 placeholder-glow';
+            // Nothing to read while its part loads.
+            heading.innerHTML = '<span class="placeholder rounded col-3"></span>';
             wrapper.appendChild(heading);
         }
         const body = document.createElement('div');
@@ -12653,14 +12701,18 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
             if (section.html) {
                 await renderSectionHtml(body, section, record);
             } else if (section.component) {
-                await renderSectionComponent(body, section, record);
+                await renderSectionComponent(body, section, record, schema);
             } else if (section.form) {
                 formParts.push({ body, section });
-                await renderSectionForm(body, section, record, reloadAll);
+                await renderSectionForm(body, section, record, reloadAll, schema);
             }
         } catch (error) {
             console.error('Record section failed.', section, error);
             body.innerHTML = '<p class="small text-danger mb-0">This part could not be shown. Reload the page; if it stays, tell the administrator.</p>';
+        }
+        if (heading) {
+            heading.className = 'fs-6 mb-2';
+            heading.textContent = section.title;
         }
     }
 
@@ -12673,7 +12725,7 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
             if (!document.body.contains(body) || form?.dataset.formMode === 'edit') {
                 continue;
             }
-            await renderSectionForm(body, section, fresh, reloadAll);
+            await renderSectionForm(body, section, fresh, reloadAll, schema);
         }
         refreshSectionTable(contentContainer);
     });
@@ -12710,20 +12762,30 @@ async function renderSectionHtml(body, section, record) {
     }
 }
 
-async function renderSectionComponent(body, section, record) {
+async function renderSectionComponent(body, section, record, schema = null) {
     if (typeof fetchComponentTemplate !== 'function') {
         return;
     }
-    body.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton() : '';
+    body.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton(schema) : '';
     const template = await fetchComponentTemplate(section.component, null);
     body.innerHTML = template?.success && template.html
         ? hydrateComponentTemplate(template.html, template.bindings || {}, record)
         : '';
 }
 
-async function renderSectionForm(body, section, record, onSaved) {
+/** The section the record's own placeholder was made from (Support\ComponentSkeleton::ofRecord). */
+function isSkeletonSection(schema, section) {
+    return !!schema?.__recordSkeleton
+        && section === (schema.record || []).find((item) => item.component || (item.form && (item.mode || 'view') === 'view'));
+}
+
+async function renderSectionForm(body, section, record, onSaved, schema = null) {
     if (typeof fetchHtmlComponent !== 'function' || typeof setupForm !== 'function') {
         return;
+    }
+    const ownSkeleton = isSkeletonSection(schema, section) && typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton(schema) : '';
+    if (ownSkeleton && !body.innerHTML) {
+        body.innerHTML = ownSkeleton;
     }
     const result = await fetchHtmlComponent(section.form, record.uid);
     if (!result?.success || !result.html) {
@@ -12738,6 +12800,14 @@ async function renderSectionForm(body, section, record, onSaved) {
     form.dataset.entityUid = record.uid || '';
     form.dataset.formData = JSON.stringify(record);
     form.__entityDataCache = record;
+    // The record's own shape until it is there, not the form's general one from the server.
+    const formSkeleton = ownSkeleton ? form.querySelector('.form-skeleton') : null;
+    if (formSkeleton) {
+        formSkeleton.className = 'form-skeleton';
+        formSkeleton.dataset.shaped = '1';
+        formSkeleton.innerHTML = ownSkeleton;
+    }
+    form.__recordSkeleton = ownSkeleton ? schema.__recordSkeleton : null;
     form.dataset.recordSource = 'record-section';
     form.dataset.formMode = section.mode === 'edit' ? 'edit' : 'view';
     await setupForm(form);
@@ -12975,7 +13045,7 @@ function replaceTemplateTokens(template = '', values = {}) {
 
     Object.entries(values).forEach(([key, value]) => {
         const token = `__${String(key).toUpperCase()}__`;
-        output = output.replaceAll(token, escapeDetailHtml(value ?? ''));
+        output = output.replaceAll(token, () => escapeDetailHtml(value ?? ''));
     });
 
     return output;
@@ -13007,8 +13077,9 @@ function renderKeyValueRowsBinding(binding = {}, row = {}, metaMap = {}) {
             }
 
             return rowTemplate
-                .replaceAll('__LABEL__', escapeDetailHtml(item.label || ''))
-                .replaceAll('__VALUE__', escapeDetailHtml(value));
+                .replaceAll('__ICON__', () => escapeDetailHtml(item.icon || ''))
+                .replaceAll('__LABEL__', () => escapeDetailHtml(item.label || ''))
+                .replaceAll('__VALUE__', () => escapeDetailHtml(value));
         })
         .filter(Boolean)
         .join('');
@@ -13041,8 +13112,66 @@ function renderBadgesBinding(binding = {}, row = {}, metaMap = {}) {
     return (binding.template || '__BADGES__').replace('__BADGES__', badges);
 }
 
+/**
+ * "type": "list": a record's own list (an order's items, a history), one "item" each. An item is a
+ * small component of its own: HTML and bindings, read from that item.
+ *   {"type": "list", "paths": ["items"], "item": {"html": "<li>__NAME__</li>", "bindings": {"__NAME__": {"type": "text", "paths": ["name"]}}},
+ *    "template": "<ul>__ITEMS__</ul>", "fallback_template": ""}
+ */
+function renderListBinding(binding = {}, row = {}, metaMap = {}) {
+    const items = getFirstRowValue(row, metaMap, binding.paths || [], null);
+    if (!Array.isArray(items) || items.length === 0) {
+        return binding.fallback_template || '';
+    }
+
+    const html = items
+        .map((item) => hydrateComponentTemplate(binding.item?.html || '', binding.item?.bindings || {}, item && typeof item === 'object' ? item : { value: item }))
+        .join('');
+
+    return (binding.template || '__ITEMS__').replace('__ITEMS__', () => html);
+}
+
+/**
+ * "type": "html": a part the module draws itself for the record (an event's menus, a venue's seat
+ * plan): {"type": "html", "url": "/events/manage/{uid}/links"}. For opened records, not for rows:
+ * it is one request each. Only an address of this site. "template" is what goes around it (a
+ * section: __HTML__), "when" shows it only for some records, as a record section's.
+ */
+function renderHtmlBinding(binding = {}, row = {}) {
+    const url = String(binding.url || '').replace('{uid}', encodeURIComponent(row?.uid || ''));
+
+    if (!/^\/(?![/\\])/.test(url) || !recordSectionVisible(binding, row)) {
+        return '';
+    }
+    const part = `<div data-component-html="${escapeDetailHtml(url)}"><span class="placeholder-glow d-block" aria-hidden="true"><span class="placeholder col-6 rounded"></span></span></div>`;
+
+    return (binding.template || '__HTML__').replace('__HTML__', () => part);
+}
+
+/** Fills the parts a module draws itself ("type": "html") in a component just shown. */
+async function loadComponentParts(container) {
+    await Promise.all([...(container?.querySelectorAll?.('[data-component-html]') || [])].map(async (part) => {
+        const url = part.dataset.componentHtml;
+        part.removeAttribute('data-component-html');
+        try {
+            const response = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' } });
+            if (!response.ok || response.redirected) {
+                throw new Error(String(response.status));
+            }
+            part.innerHTML = await response.text();
+        } catch (error) {
+            console.warn('A part of the record could not be loaded.', url, error);
+            part.innerHTML = '<p class="small text-danger mb-0">This part could not be shown. Reload the page; if it stays, tell the administrator.</p>';
+        }
+    }));
+}
+
 function renderBindingValue(binding = {}, row = {}, metaMap = {}) {
     switch (binding.type) {
+        case 'list':
+            return renderListBinding(binding, row, metaMap);
+        case 'html':
+            return renderHtmlBinding(binding, row);
         case 'template':
             return renderTemplateBinding(binding, row, metaMap);
         case 'key_value_rows':
@@ -13064,7 +13193,8 @@ function hydrateComponentTemplate(templateHtml, bindings = {}, row = {}) {
     let hydratedHtml = templateHtml;
 
     Object.entries(bindings || {}).forEach(([placeholder, binding]) => {
-        hydratedHtml = hydratedHtml.replaceAll(placeholder, renderBindingValue(binding, row, metaMap));
+        const value = renderBindingValue(binding, row, metaMap);
+        hydratedHtml = hydratedHtml.replaceAll(placeholder, () => value);
     });
 
     return hydratedHtml;
@@ -13205,36 +13335,25 @@ function renderFallbackDetailComponent(data = {}) {
 }
 
 /**
- * Loading placeholder while a details component loads: the usual record
- * layout (picture, title, subtitle, a few label/value rows), like the form
- * skeleton does for forms.
+ * What shows while a record's component loads: made on the server from the component itself
+ * (Support\ComponentSkeleton, schema.__recordSkeleton, see table-init.js), else a few lines.
  */
-function renderComponentSkeleton() {
-    const row = () => `
+function renderComponentSkeleton(schema = null) {
+    const line = `
         <div class="d-flex flex-column flex-sm-row gap-1 gap-sm-3 py-1">
             <span class="placeholder col-4 col-sm-3 rounded"></span>
             <span class="placeholder col-7 col-sm-6 rounded"></span>
         </div>`;
 
-    return `
-        <div class="component-skeleton placeholder-glow px-3 px-lg-4 pb-3" aria-hidden="true">
-            <div class="d-flex align-items-center gap-3 mb-4">
-                <span class="placeholder rounded-circle flex-shrink-0" style="width: 72px; height: 72px;"></span>
-                <div class="flex-grow-1">
-                    <span class="placeholder col-6 rounded mb-2 d-block" style="height: 1.25rem;"></span>
-                    <span class="placeholder col-4 rounded d-block"></span>
-                </div>
-            </div>
-            ${row()}${row()}${row()}${row()}${row()}
-        </div>`;
+    return `<div class="component-skeleton placeholder-glow" aria-hidden="true">${schema?.__recordSkeleton || `<div class="px-3 px-lg-4 pb-3">${line.repeat(5)}</div>`}</div>`;
 }
 
 /**
- * Loading placeholder for a whole record panel (header, actions row,
- * component), shown while the record itself loads, e.g. a record URL opened
- * by a reload. Matches the record placeholder in ui/inc/list-skeleton.
+ * Loading placeholder for a whole record panel (header, actions row, component), shown while the
+ * record itself loads, e.g. a record URL opened by a reload. Matches the record placeholder in
+ * ui/inc/list-skeleton.
  */
-function renderRecordSkeleton() {
+function renderRecordSkeleton(schema = null) {
     return `
         <div class="placeholder-glow d-flex flex-column w-100" aria-hidden="true">
             <div class="d-flex justify-content-between align-items-center pt-2 pb-1 px-3 border-bottom">
@@ -13244,11 +13363,7 @@ function renderRecordSkeleton() {
                 </div>
                 <span class="placeholder rounded" style="width: 1rem; height: 1rem;"></span>
             </div>
-            <div class="d-flex gap-2 px-3 py-2">
-                <span class="placeholder rounded" style="width: 3.5rem; height: 1.25rem;"></span>
-                <span class="placeholder rounded" style="width: 4rem; height: 1.25rem;"></span>
-            </div>
-            <div class="pt-2">${renderComponentSkeleton()}</div>
+            <div class="px-3 pt-3">${renderComponentSkeleton(schema)}</div>
         </div>`;
 }
 
@@ -13683,7 +13798,11 @@ function appendHybridDetailActions(rightPanelEle, contentContainer, detailContex
     );
 
     actionWrapper.appendChild(editButton);
-    actionWrapper.appendChild(deleteButton);
+    // As the form's own view mode: "allowDelete": false in its schema means no bin.
+    const form = typeof getCachedFormSchema === 'function' ? getCachedFormSchema(detailContext.detailConfig?.formSchemaUid) : null;
+    if ((form?.modes ?? form?.schema?.modes)?.view?.allowDelete !== false) {
+        actionWrapper.appendChild(deleteButton);
+    }
     rightPanelEle.insertBefore(actionWrapper, contentContainer);
 }
 
@@ -13854,9 +13973,14 @@ async function loadDetailComponent(rightPanelEle, schema, data, options = {}) {
     // Content container - using Bootstrap classes
     const contentContainer = document.createElement('div');
     contentContainer.className = `${TABLE_SELECTOR_DETAIL_CONTENT.slice(1)} flex-grow-1 ${TABLE_CLASS_W_100} overflow-auto p-2`;
-    // Form-shaped skeleton (no spinner); refined below once the schema is known.
+    // The record's own shape from the first moment; without one a form's (no spinner), refined below
+    // once the schema is known.
     const detailFormMode = options.formMode || 'view';
-    showFormSkeleton(contentContainer, null, detailFormMode);
+    if (schema?.__recordSkeleton && detailFormMode === 'view') {
+        contentContainer.innerHTML = renderComponentSkeleton(schema);
+    } else {
+        showFormSkeleton(contentContainer, null, detailFormMode);
+    }
 
     // Assemble the panel
     rightPanelEle.appendChild(header);
@@ -13905,7 +14029,7 @@ async function loadDetailComponent(rightPanelEle, schema, data, options = {}) {
         // A component renders first: a record-shaped skeleton, not a form's.
         const componentFirst = detailAttempts[0]?.type === DETAIL_RENDER_MODE_COMPONENT;
         if (componentFirst) {
-            contentContainer.innerHTML = renderComponentSkeleton();
+            contentContainer.innerHTML = renderComponentSkeleton(schema);
             // The Edit/Delete row goes above the component: add it now, so the
             // skeleton sits where the component will (no jump when it renders).
             appendHybridDetailActions(rightPanelEle, contentContainer, detailContext);
@@ -14072,6 +14196,7 @@ function initializeInboxSummaryComponents(container) {
 
 function initializeDetailViewScripts(container) {
     executeComponentScripts(container);
+    loadComponentParts(container);
     
     const event = new CustomEvent(TABLE_EVENT_INBOX_DETAIL_LOADED, { 
         bubbles: true,
@@ -14567,7 +14692,8 @@ async function prefetchNextBatch(cache, entityName, currentStart, currentLength,
 /**
  * While a page of rows loads: placeholder rows shaped like the rows that
  * will come (no spinner). Table view: one bar per column; split view's
- * list: a picture and two lines, like a row component.
+ * list: the row's own shape, made by the page from its component
+ * (schema.__rowSkeleton, see ui/inc/list-skeleton), else two lines.
  */
 function showTableLoader(tableElement) {
     const tbody = tableElement.querySelector(TABLE_SELECTOR_TBODY);
@@ -14579,18 +14705,12 @@ function showTableLoader(tableElement) {
     const rowCount = Math.min(Math.max(pageLength, 1), 10);
 
     if (tableElement.classList.contains(TABLE_SELECTOR_INBOX_LIST.slice(1))) {
+        const shape = tableElement.__sourceTable?.__viewManager?.schema?.__rowSkeleton
+            || '<span class="placeholder col-7 rounded d-block mb-1"></span><span class="placeholder col-5 rounded d-block" style="height: 0.6rem;"></span>';
         const row = `
             <tr class="${TABLE_CLASS_BORDER_BOTTOM} ${TABLE_CLASS_BORDER_LIGHT_SUBTLE}" aria-hidden="true">
                 <td class="${TABLE_SELECTOR_CHECKBOX_COLUMN.slice(1)}"><span class="placeholder rounded d-inline-block" style="width: 1rem; height: 1rem;"></span></td>
-                <td>
-                    <div class="${TABLE_CLASS_D_FLEX} ${TABLE_CLASS_ALIGN_ITEMS_CENTER} ${TABLE_CLASS_GAP_2} placeholder-glow py-1">
-                        <span class="placeholder rounded-circle flex-shrink-0" style="width: 2.25rem; height: 2.25rem;"></span>
-                        <div class="flex-grow-1">
-                            <span class="placeholder col-7 rounded d-block mb-1"></span>
-                            <span class="placeholder col-5 rounded d-block" style="height: 0.6rem;"></span>
-                        </div>
-                    </div>
-                </td>
+                <td><div class="placeholder-glow">${shape}</div></td>
             </tr>`;
         tbody.innerHTML = row.repeat(rowCount);
         return;

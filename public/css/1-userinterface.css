@@ -617,6 +617,63 @@ ol.breadcrumb {
   }
 }
 
+/* A part that starts closed (record-section "fold", record-more): the whole bar is the button,
+   with Show / Hide and an arrow in place of the browser's small triangle. */
+.ui-fold > summary {
+    cursor: pointer;
+    list-style: none;
+}
+
+.ui-fold > summary::-webkit-details-marker {
+    display: none;
+}
+
+.ui-fold > summary:not(.btn):hover {
+    background-color: var(--bs-secondary-bg) !important;
+}
+
+.ui-fold > summary:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+}
+
+.ui-fold > summary .ui-fold-arrow {
+    transition: transform 0.2s ease;
+}
+
+.ui-fold[open] > summary .ui-fold-arrow {
+    transform: rotate(180deg);
+}
+
+.ui-fold[open] > summary .ui-fold-show,
+.ui-fold:not([open]) > summary .ui-fold-hide {
+    display: none;
+}
+
+/* The frame around a list's rows goes down to the page numbers with any number of rows:
+   it is the frame's own, not the table's, which ends below the last row. */
+.lab-table-shell .dt-layout-table {
+    border: var(--bs-border-width) solid var(--bs-border-color);
+}
+
+.lab-table-shell .dt-layout-table table > :not(caption) > tr > :first-child {
+    border-left-width: 0;
+}
+
+.lab-table-shell .dt-layout-table table > :not(caption) > tr > :last-child {
+    border-right-width: 0;
+}
+
+/* The list page's placeholder while the list builds below it (holdTableSkeleton). */
+.table-skeleton.table-skeleton-over {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    margin-top: 0 !important;
+    padding-top: 0.5rem;
+    background-color: var(--bs-body-bg);
+}
+
 /* Split view placeholder (ui/inc/list-skeleton) on phones and tablets: one
    panel at a time, like the split view itself: the list, or the open record. */
 @media (max-width: 991.98px) {
@@ -663,4 +720,9 @@ ol.breadcrumb {
 /* Table view: a row click opens the record in split view (table-runtime.js). */
 .lab-table tbody tr {
   cursor: pointer;
+}
+
+/* A chosen row is faint (--bs-bg-opacity); the badges in its component keep their colour. */
+.inbox-summary-component {
+    --bs-bg-opacity: 1;
 }

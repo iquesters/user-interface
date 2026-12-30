@@ -197,7 +197,7 @@ class ViewModeManager {
         }
         const panel = this.inboxContainer()?.__rightPanel;
         if (panel && typeof renderRecordSkeleton === 'function') {
-            panel.innerHTML = renderRecordSkeleton();
+            panel.innerHTML = renderRecordSkeleton(this.schema);
             setInboxDetailOpen(panel, true);
         }
 
@@ -293,7 +293,13 @@ class ViewModeManager {
 
     async reRenderView() {
         window.uiDebug?.(TABLE_LOG_START_VIEW_RERENDER);
-        
+
+        // Fetched while the old view still shows, so there is no empty moment.
+        if (this.currentViewMode === VIEW_MODE_INBOX || this.recordFull) {
+            await ensureSummaryComponentTemplate(this.schema);
+        }
+        removeTableSkeleton(this.tableElement);
+
         // Destroy existing DataTable if it exists
         if ($.fn.DataTable && $.fn.DataTable.isDataTable(this.tableElement)) {
             window.uiDebug?.(TABLE_LOG_DESTROYING_DATATABLE);
@@ -356,7 +362,6 @@ class ViewModeManager {
         
         // Re-render based on current view mode (a full width record uses the split layout, list hidden)
         if (this.currentViewMode === VIEW_MODE_INBOX || this.recordFull) {
-            await ensureSummaryComponentTemplate(this.schema);
             renderInboxView(
                 this.tableElement,
                 this.cache,
@@ -412,8 +417,9 @@ async function initLabTable(tableElement) {
 
     window.uiDebug?.(`${TABLE_LOG_INITIALIZING_TABLE} ${slug}`);
     
-    // Fetch schema using API client
-    const schemaResponse = await apiClient.get(uiApiUrl(`auth/table/${slug}`));
+    // The list page brings its table's schema; another page's table is asked for.
+    const own = pageJson(`script[data-table-schema="${CSS.escape(slug)}"]`);
+    const schemaResponse = own ? { success: true, data: own } : await apiClient.get(uiApiUrl(`auth/table/${slug}`));
     
     if (!schemaResponse.success || !schemaResponse.data) {
         removeTableSkeleton(tableElement);
@@ -426,6 +432,11 @@ async function initLabTable(tableElement) {
     if (tableElement.dataset.dataUrl) {
         schema.data_url = tableElement.dataset.dataUrl;
     }
+    // The placeholder of an opened record, made by the page from its component (ui/inc/list-skeleton).
+    // And one row's, for a page of rows that loads later (showTableLoader).
+    const shape = (name) => tableElement.closest(TABLE_SELECTOR_LAB_TABLE_SHELL)?.querySelector(`template[data-${name}-skeleton]`)?.innerHTML.trim() || null;
+    schema.__recordSkeleton = shape('record');
+    schema.__rowSkeleton = shape('row');
     const entity = schema.entity;
     const dtSchemaConfig = schema["dt-options"] || {};
     const entriesPerPage = schema.entries_per_page || 10;
@@ -464,23 +475,30 @@ async function initLabTable(tableElement) {
 
     tableElement.__defaultPageLength = entriesPerPage;
 
-    removeTableSkeleton(tableElement);
-    // Render the initial view (URL ?mode, stored preference or default)
+    // Render the initial view (URL ?mode, stored preference or default), under the page's placeholder.
     if (viewManager.currentViewMode === VIEW_MODE_INBOX || viewManager.recordFull) {
         await ensureSummaryComponentTemplate(schema);
+        holdTableSkeleton(tableElement);
         renderInboxView(tableElement, cache, mergedConfig, entity, schema);
         viewManager.markRecordFull();
     } else {
+        holdTableSkeleton(tableElement);
         renderLazyDataTable(tableElement, cache, mergedConfig, entity);
     }
+    // One placeholder, then the rows: nothing in between.
+    $(viewManager.inboxContainer()?.__listTable || tableElement).one('draw.dt', () => removeTableSkeleton(tableElement));
 
     // The URL shows the mode in use (a stored preference too), then opens
     // what it names: a record (reload, shared link) or the create form.
     viewManager.writeModeToUrl(viewManager.currentViewMode);
     const urlState = typeof parseTableUrl === 'function' ? parseTableUrl() : null;
     if (viewManager.urlRecordUid(urlState)) {
-        await viewManager.openRecordFromUrl(urlState);
+        // The record's panel has its own placeholder, the same shape: it doesn't wait for the list.
+        const opening = viewManager.openRecordFromUrl(urlState);
+        removeTableSkeleton(tableElement);
+        await opening;
     } else if (urlState?.action === 'create' && typeof applyCreateFormUrl === 'function') {
+        removeTableSkeleton(tableElement);
         applyCreateFormUrl(urlState);
     }
 

@@ -5,7 +5,10 @@
      * - split view: the list on the left and the record (or the empty panel) on the right.
      * The view mode is the URL's ?mode, else the one this browser stored for the
      * table (the inline script below), else the table's default_view_mode.
-     * The record placeholder matches renderRecordSkeleton() in table-renderers.js.
+     * Rows and records are made from the list's own components (Support\ComponentSkeleton): grey bars
+     * only, no words. It stays
+     * until the first rows are there; the <template>s give the scripts the same shapes for a page of
+     * rows or a record that loads later (table-init.js).
      */
     $schema = $table_schema->schema ?? [];
     $urlMode = request()->query('mode');
@@ -14,24 +17,37 @@
     $record = (string) request()->route('record');
     $skeletonRecord = $record !== '' && ! str_starts_with($record, 'create/');
 
-    $recordSkeleton = function () {
-        $row = '<div class="d-flex flex-column flex-sm-row gap-1 gap-sm-3 py-1">'
-            .'<span class="placeholder col-4 col-sm-3 rounded"></span>'
-            .'<span class="placeholder col-7 col-sm-6 rounded"></span></div>';
+    // Shaped like this list: its own row and record components, else its columns.
+    $skeletonColumns = array_values(array_filter($schema['dt-options']['columns'] ?? [], fn ($c) => ($c['visible'] ?? true) !== false && ! empty($c['data'])));
+    $designs = [];
+    $shapeOf = function (?string $key) use (&$designs) {
+        $template = $key ? app(\Iquesters\UserInterface\Support\RecordComponents::class)->template($key) : null;
+        if ($template === null) {
+            return null;
+        }
+        $designs[$key] = $template['html'];
 
-        return '<div class="d-flex justify-content-between align-items-center pt-2 pb-1 px-3 border-bottom">'
-            .'<div class="flex-grow-1"><span class="placeholder col-5 col-md-3 rounded d-block mb-1" style="height: 1rem;"></span>'
-            .'<span class="placeholder col-3 col-md-2 rounded d-block" style="height: 0.6rem;"></span></div>'
-            .'<span class="placeholder rounded" style="width: 1rem; height: 1rem;"></span></div>'
-            .'<div class="d-flex gap-2 px-3 py-2"><span class="placeholder rounded" style="width: 3.5rem; height: 1.25rem;"></span>'
-            .'<span class="placeholder rounded" style="width: 4rem; height: 1.25rem;"></span></div>'
-            .'<div class="px-3 px-lg-4 pb-3 pt-2"><div class="d-flex align-items-center gap-3 mb-4">'
-            .'<span class="placeholder rounded-circle flex-shrink-0" style="width: 72px; height: 72px;"></span>'
-            .'<div class="flex-grow-1"><span class="placeholder col-6 rounded mb-2 d-block" style="height: 1.25rem;"></span>'
-            .'<span class="placeholder col-4 rounded d-block"></span></div></div>'
-            .str_repeat($row, 5).'</div>';
+        return \Iquesters\UserInterface\Support\ComponentSkeleton::fromHtml($template['html']);
     };
+    $rowSkeleton = $shapeOf($schema['row_component'] ?? $schema['summary_component'] ?? null)
+        ?? collect(array_slice($skeletonColumns, 0, 6))->map(fn ($c, $n) => '<div class="d-flex gap-1 mb-1"><span class="placeholder rounded col-3"></span><span class="placeholder rounded '.($n % 2 ? 'col-5' : 'col-7').'"></span></div>')->implode('');
+    $detailSkeleton = $shapeOf(\Iquesters\UserInterface\Support\ComponentSkeleton::recordKey($schema));
+
+    $recordSkeleton = '<div class="d-flex justify-content-between align-items-center pt-2 pb-1 px-3 border-bottom">'
+        .'<div class="flex-grow-1"><span class="placeholder col-5 col-md-3 rounded d-block mb-1" style="height: 1rem;"></span>'
+        .'<span class="placeholder col-3 col-md-2 rounded d-block" style="height: 0.6rem;"></span></div>'
+        .'<span class="placeholder rounded" style="width: 1rem; height: 1rem;"></span></div>'
+        .'<div class="px-3 pt-3">'.($detailSkeleton ?? \Iquesters\UserInterface\Support\ComponentSkeleton::lines()).'</div>';
 @endphp
+
+{{-- What the scripts need first, so that they ask only for the rows: the table and its components (table-init.js, table-providers.js). --}}
+<script type="application/json" data-table-schema="{{ $table_schema->uid }}">@json($schema)</script>
+<script type="application/json" data-component-templates>@json((object) $designs)</script>
+
+<template data-row-skeleton>{!! $rowSkeleton !!}</template>
+@if ($detailSkeleton !== null)
+    <template data-record-skeleton>{!! $detailSkeleton !!}</template>
+@endif
 
 {{-- mt-2: the same gap below the actions bar as the DataTable's first row (Bootstrap 5 layout "row mt-2"). --}}
 <div class="table-skeleton mt-2 d-flex flex-column flex-grow-1" style="min-height: 0;" aria-hidden="true"
@@ -39,32 +55,35 @@
      data-skeleton-entity="{{ $schema['entity'] ?? '' }}">
 
     {{-- Table view --}}
-    <div data-skeleton-mode="table" class="{{ $skeletonMode === 'table' ? '' : 'd-none' }}">
+    <div data-skeleton-mode="table" class="flex-grow-1 overflow-hidden {{ $skeletonMode === 'table' ? '' : 'd-none' }}" style="min-height: 0;">
         @if ($skeletonRecord)
-            <div class="border rounded placeholder-glow">{!! $recordSkeleton() !!}</div>
+            <div class="border rounded placeholder-glow">{!! $recordSkeleton !!}</div>
         @else
-            <div class="placeholder-wave">
+            <div class="placeholder-glow d-flex flex-column h-100">
                 <div class="d-flex justify-content-between align-items-center mb-3 gap-3">
-                    <div class="bg-info-subtle rounded col-3 p-3"></div>
-                    <div class="bg-info-subtle rounded col-4 p-3"></div>
+                    <span class="placeholder rounded col-1" style="height: 1.75rem;"></span>
+                    <span class="placeholder rounded col-3" style="height: 1.75rem;"></span>
                 </div>
 
-                <div class="border rounded overflow-hidden bg-white">
-                    <div class="d-flex justify-content-between align-items-center p-3 border-bottom gap-3">
-                        <div class="bg-info-subtle rounded col-2 p-2"></div>
-                        <div class="bg-info-subtle rounded col-3 p-2"></div>
-                    </div>
-
-                    <div class="p-3">
-                        @for ($i = 0; $i < 6; $i++)
-                            <div class="bg-info-subtle rounded w-100 p-3 {{ $i < 5 ? 'mb-3' : '' }}"></div>
-                        @endfor
-                    </div>
-
-                    <div class="d-flex justify-content-between align-items-center p-3 border-top gap-3">
-                        <div class="bg-info-subtle rounded col-3 p-2"></div>
-                        <div class="bg-info-subtle rounded col-2 p-2"></div>
-                    </div>
+                <div class="border rounded overflow-hidden bg-white flex-grow-1">
+                    <table class="table mb-0">
+                        <thead>
+                            <tr>
+                                @foreach (array_slice($skeletonColumns, 0, 7) as $column)
+                                    <th><span class="placeholder rounded" style="width: {{ max(2, min(12, round(mb_strlen($column['title'] ?? $column['data']) * 0.55, 1))) }}rem; max-width: 100%;"></span></th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for ($i = 0; $i < 6; $i++)
+                                <tr>
+                                    @foreach (array_slice($skeletonColumns, 0, 7) as $n => $column)
+                                        <td class="py-3"><span class="placeholder rounded {{ $n === 0 ? 'col-10' : 'col-7' }}"></span></td>
+                                    @endforeach
+                                </tr>
+                            @endfor
+                        </tbody>
+                    </table>
                 </div>
             </div>
         @endif
@@ -80,19 +99,16 @@
             @for ($i = 0; $i < 7; $i++)
                 <div class="d-flex align-items-center gap-2 py-2 border-bottom">
                     <span class="placeholder rounded flex-shrink-0" style="width: 1rem; height: 1rem;"></span>
-                    <span class="placeholder rounded-circle flex-shrink-0" style="width: 2.25rem; height: 2.25rem;"></span>
-                    <div class="flex-grow-1">
-                        <span class="placeholder col-7 rounded d-block mb-1"></span>
-                        <span class="placeholder col-5 rounded d-block" style="height: 0.6rem;"></span>
+                    <div class="flex-grow-1 overflow-hidden">
+                        {!! $rowSkeleton !!}
                     </div>
                 </div>
             @endfor
         </div>
         <div class="ui-split-skeleton-record flex-grow-1 placeholder-glow">
+            {{-- No record chosen: nothing to load there. --}}
             @if ($skeletonRecord)
-                {!! $recordSkeleton() !!}
-            @else
-                <div class="d-flex align-items-center justify-content-center h-100 text-muted small">Select an item to view details</div>
+                {!! $recordSkeleton !!}
             @endif
         </div>
     </div>

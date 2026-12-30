@@ -9,7 +9,8 @@
  *   ]
  *
  * - form: a form schema (slug or uid) in "view" or "edit" mode; its {uid} is the record's.
- * - component: a registered record component (hydrated with the record).
+ * - component: a registered record component (hydrated with the record). A form section whose form
+ *   has one for its view mode ("modes.view.component") shows it too, with the form's Edit button.
  * - html: a URL ("{uid}" replaced) whose HTML the module renders for the record,
  *   for parts that are lists (files, history) rather than a form or a card.
  * - when: shown only when the record's field has one of the values.
@@ -79,10 +80,14 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
         return false;
     }
 
-    if (typeof renderRecordSkeleton === 'function') {
-        contentContainer.innerHTML = renderRecordSkeleton();
+    if (typeof renderComponentSkeleton === 'function') {
+        contentContainer.innerHTML = renderComponentSkeleton(schema);
     }
 
+    // The forms' schemas are read meanwhile, not one after the other once the record is there.
+    if (typeof getFormSchema === 'function') {
+        sections.filter((section) => section.form).forEach((section) => Promise.resolve(getFormSchema(section.form)).catch(() => {}));
+    }
     const record = await loadSectionRecord(schema, row);
     const visible = sections.filter((section) => recordSectionVisible(section, record));
     contentContainer.innerHTML = '';
@@ -95,10 +100,11 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
     for (const section of visible) {
         const wrapper = document.createElement('section');
         wrapper.className = 'ui-record-section mb-3 pb-3 border-bottom';
-        if (section.title) {
-            const heading = document.createElement('h6');
-            heading.className = 'fs-6 mb-2';
-            heading.textContent = section.title;
+        const heading = section.title ? document.createElement('h6') : null;
+        if (heading) {
+            heading.className = 'fs-6 mb-2 placeholder-glow';
+            // Nothing to read while its part loads.
+            heading.innerHTML = '<span class="placeholder rounded col-3"></span>';
             wrapper.appendChild(heading);
         }
         const body = document.createElement('div');
@@ -111,14 +117,18 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
             if (section.html) {
                 await renderSectionHtml(body, section, record);
             } else if (section.component) {
-                await renderSectionComponent(body, section, record);
+                await renderSectionComponent(body, section, record, schema);
             } else if (section.form) {
                 formParts.push({ body, section });
-                await renderSectionForm(body, section, record, reloadAll);
+                await renderSectionForm(body, section, record, reloadAll, schema);
             }
         } catch (error) {
             console.error('Record section failed.', section, error);
             body.innerHTML = '<p class="small text-danger mb-0">This part could not be shown. Reload the page; if it stays, tell the administrator.</p>';
+        }
+        if (heading) {
+            heading.className = 'fs-6 mb-2';
+            heading.textContent = section.title;
         }
     }
 
@@ -131,7 +141,7 @@ async function renderRecordSections(contentContainer, schema, row, options = {})
             if (!document.body.contains(body) || form?.dataset.formMode === 'edit') {
                 continue;
             }
-            await renderSectionForm(body, section, fresh, reloadAll);
+            await renderSectionForm(body, section, fresh, reloadAll, schema);
         }
         refreshSectionTable(contentContainer);
     });
@@ -168,20 +178,30 @@ async function renderSectionHtml(body, section, record) {
     }
 }
 
-async function renderSectionComponent(body, section, record) {
+async function renderSectionComponent(body, section, record, schema = null) {
     if (typeof fetchComponentTemplate !== 'function') {
         return;
     }
-    body.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton() : '';
+    body.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton(schema) : '';
     const template = await fetchComponentTemplate(section.component, null);
     body.innerHTML = template?.success && template.html
         ? hydrateComponentTemplate(template.html, template.bindings || {}, record)
         : '';
 }
 
-async function renderSectionForm(body, section, record, onSaved) {
+/** The section the record's own placeholder was made from (Support\ComponentSkeleton::ofRecord). */
+function isSkeletonSection(schema, section) {
+    return !!schema?.__recordSkeleton
+        && section === (schema.record || []).find((item) => item.component || (item.form && (item.mode || 'view') === 'view'));
+}
+
+async function renderSectionForm(body, section, record, onSaved, schema = null) {
     if (typeof fetchHtmlComponent !== 'function' || typeof setupForm !== 'function') {
         return;
+    }
+    const ownSkeleton = isSkeletonSection(schema, section) && typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton(schema) : '';
+    if (ownSkeleton && !body.innerHTML) {
+        body.innerHTML = ownSkeleton;
     }
     const result = await fetchHtmlComponent(section.form, record.uid);
     if (!result?.success || !result.html) {
@@ -196,6 +216,14 @@ async function renderSectionForm(body, section, record, onSaved) {
     form.dataset.entityUid = record.uid || '';
     form.dataset.formData = JSON.stringify(record);
     form.__entityDataCache = record;
+    // The record's own shape until it is there, not the form's general one from the server.
+    const formSkeleton = ownSkeleton ? form.querySelector('.form-skeleton') : null;
+    if (formSkeleton) {
+        formSkeleton.className = 'form-skeleton';
+        formSkeleton.dataset.shaped = '1';
+        formSkeleton.innerHTML = ownSkeleton;
+    }
+    form.__recordSkeleton = ownSkeleton ? schema.__recordSkeleton : null;
     form.dataset.recordSource = 'record-section';
     form.dataset.formMode = section.mode === 'edit' ? 'edit' : 'view';
     await setupForm(form);

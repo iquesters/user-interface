@@ -83,7 +83,7 @@ class ListPageUrlTest extends TestCase
 
         // Default (table view): the table placeholder shows, the split one is hidden.
         $this->get("/list/{$table->uid}")->assertOk()
-            ->assertSee('data-skeleton-mode="table" class=""', false)
+            ->assertSee('data-skeleton-mode="table" class="flex-grow-1 overflow-hidden "', false)
             ->assertSee($split.'  d-none', false);
 
         // ?mode=split with a record: the split placeholder with the record on the right.
@@ -92,7 +92,7 @@ class ListPageUrlTest extends TestCase
 
         // Table view with a record: the record full width, no table placeholder.
         $this->get("/list/{$table->uid}/view/form/demo-form/data/01ABC")->assertOk()
-            ->assertDontSee('bg-info-subtle rounded col-3 p-3', false);
+            ->assertDontSee('bg-secondary bg-opacity-25 rounded col-3 p-3', false);
     }
 
     public function test_the_form_api_names_the_form_and_finds_it_by_uid_too(): void

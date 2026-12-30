@@ -259,7 +259,7 @@ function buildFormRoute(formId, entityUid, mode = 'view') {
 function buildFormSkeletonElement(schema = null, formMode = 'edit') {
     const meta = schema ? applyModeOverrides({ ...schema, formMode }) : { formMode };
     const readOnly = formMode === 'view';
-    const bar = (classes, style) => `<div class="bg-info-subtle rounded ${classes}" style="${style}"></div>`;
+    const bar = (classes, style) => `<div class="bg-secondary bg-opacity-25 rounded ${classes}" style="${style}"></div>`;
 
     const skeleton = document.createElement(HTML_TAG.DIV);
     skeleton.className = 'form-skeleton placeholder-wave w-100 p-1';
@@ -293,7 +293,7 @@ function buildFormSkeletonElement(schema = null, formMode = 'edit') {
         if (!isSpacer && readOnly && field.type === 'image') {
             // Picture (renderReadOnlyImage): label line + square.
             const maxWidth = field.maxWidth || '240px';
-            col.innerHTML = `<div class="py-1">${bar('col-3', 'height: 0.75rem;')}<div class="mt-2 bg-info-subtle rounded" style="max-width: ${maxWidth}; aspect-ratio: ${field.aspectRatio || '1 / 1'};"></div></div>`;
+            col.innerHTML = `<div class="py-1">${bar('col-3', 'height: 0.75rem;')}<div class="mt-2 bg-secondary bg-opacity-25 rounded" style="max-width: ${maxWidth}; aspect-ratio: ${field.aspectRatio || '1 / 1'};"></div></div>`;
         } else if (!isSpacer && readOnly) {
             // Details grid (renderReadOnlyField): small label line, value line, no divider.
             col.innerHTML = `<div class="py-1">${bar('col-3', 'height: 0.75rem;')}<div class="mt-2">${bar('col-7', 'height: 1.1rem;')}</div></div>`;
@@ -1152,7 +1152,9 @@ async function renderFormViewComponent(container, formMeta, formElement, compone
     }
 
     const uid = formElement.dataset.entityUid;
-    container.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton() : '';
+    container.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton(formElement) : '';
+    // A record section has its record already (the list's own address, not the entity API).
+    const given = formElement.dataset.recordSource === 'record-section' ? formElement.__entityDataCache : null;
 
     const endpoint = formMeta.dataEndpoint
         ? formMeta.dataEndpoint.replace('{uid}', encodeURIComponent(uid))
@@ -1160,7 +1162,7 @@ async function renderFormViewComponent(container, formMeta, formElement, compone
 
     const [template, record] = await Promise.all([
         fetchComponentTemplate(componentName, null),
-        endpoint && typeof fetchSessionJsonData === 'function' ? fetchSessionJsonData(endpoint) : null,
+        given || (endpoint && typeof fetchSessionJsonData === 'function' ? fetchSessionJsonData(endpoint) : null),
     ]);
 
     if (!template?.success || !template.html) {
