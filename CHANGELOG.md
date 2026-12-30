@@ -11,6 +11,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - **A form in a record section reads its own `dataEndpoint` again** for its view component, unless the list has given the record from there; it could show old values after another section was saved.
 - `TableComponents::give()` notes the system as who changed the list.
 - **Edit, then Cancel in a record section shows the record again**; its view component was empty.
+- **A row or record component that can't be drawn doesn't take the list page with it**: it is reported, and the list loads with the general placeholder.
+- A component's own scripts and styles aren't in its placeholder.
 - A section asks for its record itself when the list's `data_url` gave none.
 - A *Create* form with `uid_from` doesn't look for a record of its own, and its steps begin as for something new.
 - **A part of an opened record that can't be loaded says so** instead of showing its placeholder for ever.

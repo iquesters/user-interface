@@ -71,15 +71,27 @@ final class RecordComponents
         }
 
         if ($this->has($key)) {
-            return ['html' => view($this->components[$key]['view'])->render(), 'key' => $key, 'deprecated' => false];
+            return ['html' => self::render($this->components[$key]['view']), 'key' => $key, 'deprecated' => false];
         }
 
         // Older schemas name a view directly.
         if (str_contains($key, '::') && view()->exists($key)) {
-            return ['html' => view($key)->render(), 'key' => $key, 'deprecated' => true];
+            return ['html' => self::render($key), 'key' => $key, 'deprecated' => true];
         }
 
         return null;
+    }
+
+    /**
+     * With a view factory of its own: a component may be drawn while a page is (list-skeleton), and
+     * one that fails would take that page's sections with it (View::render() clears them).
+     */
+    private static function render(string $view): string
+    {
+        $views = clone view();
+        $views->share('__env', $views);
+
+        return $views->make($view)->render();
     }
 
     /** A stored component as the table reads it: its HTML followed by its bindings block. */

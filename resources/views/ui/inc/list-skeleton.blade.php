@@ -23,7 +23,7 @@
     $skeletonColumns = array_values(array_filter($schema['dt-options']['columns'] ?? [], fn ($c) => ($c['visible'] ?? true) !== false && ! empty($c['data'])));
     $designs = [];
     $shapeOf = function (?string $key) use (&$designs) {
-        $template = $key ? app(\Iquesters\UserInterface\Support\RecordComponents::class)->template($key) : null;
+        $template = \Iquesters\UserInterface\Support\ComponentSkeleton::template($key);
         if ($template === null) {
             return null;
         }

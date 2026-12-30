@@ -65,6 +65,40 @@ class ComponentSkeletonTest extends TestCase
         $this->assertNull(ComponentSkeleton::of(null));
     }
 
+    public function test_a_component_that_fails_does_not_take_the_list_page_with_it(): void
+    {
+        $this->actingAs($this->makeUser('super-admin'));
+        $this->makeComponent('demo.broken', 'summary', "<div>@php throw new \\RuntimeException('broken'); @endphp</div>", []);
+        app(RecordComponents::class)->register('demo.gone', 'demo::gone', 'details');
+        $this->makeComponent('demo.summary', 'summary', '<div class="demo-row">__NAME__</div>', ['__NAME__' => ['type' => 'text']]);
+        $this->assertNull(ComponentSkeleton::of('demo.broken'));
+
+        $table = $this->table(['row_component' => 'demo.broken', 'details_component' => 'demo.gone']);
+        $this->get("/list/{$table->uid}")->assertOk()
+            // The whole page: what is before the list, and the table itself.
+            ->assertSee('id="listViewportLayout"', false)
+            ->assertSee('id="'.$table->uid.'" class="lab-table', false)
+            ->assertSee('<template data-row-skeleton><div class="d-flex gap-1 mb-1">', false)
+            ->assertDontSee('data-record-skeleton', false);
+
+        // One of the two is right: it is used.
+        $table->update(['schema' => ['row_component' => 'demo.summary'] + $table->schema]);
+        $this->get("/list/{$table->uid}")->assertOk()->assertSee('<template data-row-skeleton><div class="demo-row">', false);
+    }
+
+    public function test_a_placeholder_has_no_scripts_or_styles_of_its_component(): void
+    {
+        $html = ComponentSkeleton::fromHtml('<style>.job { color: red; }</style><div class="job">__NAME__</div>'
+            .'<script type="text/javascript">if (1 < 2) { console.log("__NAME__ is here"); }</script>'
+            .'<script type="application/json" data-component-bindings>{"__NAME__": {"type": "text"}}</script>');
+
+        $this->assertStringStartsWith('<div class="job"><span class="placeholder', $html);
+        $this->assertStringEndsWith('</div>', $html);
+        foreach (['<style', '<script', 'color', 'console'] as $gone) {
+            $this->assertStringNotContainsString($gone, $html);
+        }
+    }
+
     public function test_the_list_page_loads_in_the_shape_of_its_own_components(): void
     {
         $this->actingAs($this->makeUser('super-admin'));

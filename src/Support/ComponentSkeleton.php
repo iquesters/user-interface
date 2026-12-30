@@ -19,9 +19,21 @@ final class ComponentSkeleton
     /** The placeholder of a registered component; null without one. */
     public static function of(?string $key): ?string
     {
-        $template = $key ? app(RecordComponents::class)->template($key) : null;
+        $template = self::template($key);
 
         return $template === null ? null : self::fromHtml($template['html']);
+    }
+
+    /** RecordComponents::template(); null also for one that can't be drawn: it is reported, and the page loads without it. */
+    public static function template(?string $key): ?array
+    {
+        try {
+            return $key ? app(RecordComponents::class)->template($key) : null;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /** The placeholder of a table's opened record (recordKey()); null when it shows as a form. */
@@ -66,7 +78,8 @@ final class ComponentSkeleton
     /** Its titles and buttons as grey bars about as long as their words, its icons and colours gone. */
     private static function wordless(string $html): string
     {
-        $html = (string) preg_replace('/<!--.*?-->/s', '', $html);
+        // Its own scripts and styles too: the record brings them.
+        $html = (string) preg_replace(['/<!--.*?-->/s', '/<(script|style)\b[^>]*>.*?<\/\1\s*>/is'], '', $html);
         // An icon in its own circle fills it; any other goes.
         $html = (string) preg_replace('/(<[^>]*rounded-circle[^>]*>)\s*<i\b[^>]*>\s*<\/i>/', '$1<span class="placeholder w-100 h-100 rounded-circle"></span>', $html);
         $html = (string) preg_replace('/<i\b[^>]*\bfa[srb]?\b[^>]*>\s*<\/i>/', '', $html);
