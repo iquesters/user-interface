@@ -1,3 +1,12 @@
+/**
+ * The page's placeholder stays, on top, while the list builds below it (its measures need it laid
+ * out); removeTableSkeleton() takes it away once the first rows are there.
+ */
+function holdTableSkeleton(tableElement) {
+    tableElement.closest(TABLE_SELECTOR_LAB_TABLE_SHELL)?.querySelector(TABLE_SELECTOR_TABLE_SKELETON)?.classList.add('table-skeleton-over');
+    tableElement.classList.remove(TABLE_CLASS_HIDDEN);
+}
+
 function removeTableSkeleton(tableElement) {
     const shell = tableElement.closest(TABLE_SELECTOR_LAB_TABLE_SHELL);
     const skeleton = shell?.querySelector(TABLE_SELECTOR_TABLE_SKELETON);
@@ -119,6 +128,16 @@ async function fetchHtmlComponent(formSchemaId, entityUid = null, componentName 
     };
 }
 
+/** What the page itself brings as JSON in a <script>; null without it. */
+function pageJson(selector) {
+    try {
+        return JSON.parse(document.querySelector?.(selector)?.textContent || 'null');
+    } catch (error) {
+        console.warn('The page\'s own data can\'t be read', selector, error);
+        return null;
+    }
+}
+
 async function fetchComponentTemplate(componentName, schemaId = null) {
     const cacheKey = getComponentTemplateCacheKey(componentName, schemaId);
 
@@ -126,8 +145,11 @@ async function fetchComponentTemplate(componentName, schemaId = null) {
         return componentTemplateCache.get(cacheKey);
     }
 
-    const endpoint = `${TABLE_API_COMPONENT_TEMPLATE_PREFIX}${encodeURIComponent(componentName)}`;
-    const response = await apiClient.get(endpoint);
+    // The list page brings the components it starts with: no request for those.
+    const own = pageJson('script[data-component-templates]')?.[componentName];
+    const response = own
+        ? { success: true, data: { html: own, component: componentName } }
+        : await apiClient.get(`${TABLE_API_COMPONENT_TEMPLATE_PREFIX}${encodeURIComponent(componentName)}`);
 
     if (!response.success || !response.data?.html) {
         return {

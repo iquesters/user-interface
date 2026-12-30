@@ -26,6 +26,42 @@ class ListPageUrlTest extends TestCase
         ]);
     }
 
+    public function test_create_on_a_list_of_one_record_takes_the_record_from_the_address(): void
+    {
+        $table = $this->table();
+        $this->actingAs($this->makeUser('super-admin'));
+        $create = fn (array $keys) => $table->update(['schema' => ['create' => ['form' => 'demo-add', 'label' => 'Add one'] + $keys] + $table->schema]);
+
+        $create(['uid_from' => 'event']);
+        $this->get("/list/{$table->uid}?event=01ABC")->assertOk()->assertSee('data-form="demo-add"', false)->assertSee('data-uid="01ABC"', false);
+        // Nor with something that is no uid: it goes into the address the form is sent to.
+        foreach (['', '?event=', '?event[]=01ABC', '?other=01ABC', '?event=../admin/x%3F', '?event=..', '?event=01%0AABC', '?event=a%23b'] as $query) {
+            $this->get("/list/{$table->uid}{$query}")->assertOk()->assertDontSee('id="createRecordBtn"', false);
+        }
+
+        // Without the key: as before, whatever the address says.
+        $create([]);
+        $this->get("/list/{$table->uid}?event=01ABC")->assertOk()->assertSee('data-form="demo-add"', false)->assertDontSee('data-uid=', false);
+    }
+
+    public function test_the_page_brings_its_table_as_the_api_gives_it_and_not_one_that_is_switched_off(): void
+    {
+        $table = $this->table();
+        $this->actingAs($this->makeUser('super-admin'));
+        $table->update(['schema' => ['dt-options' => json_encode(['columns' => [['data' => 'name']]])] + $table->schema]);
+
+        $html = $this->get("/list/{$table->uid}")->assertOk()->getContent();
+        $this->assertSame(1, preg_match('#data-table-schema="'.$table->uid.'">(.*?)</script>#s', $html, $found));
+        $schema = json_decode($found[1], true);
+        $this->assertSame([['data' => 'name']], $schema['dt-options']['columns']);
+        $this->assertSame($schema, $this->getJson("/api/user-interface/v1/auth/table/{$table->uid}")->assertOk()->json('response_schema.data'));
+
+        // Switched off: the scripts ask, and are told that there is none.
+        $table->update(['status' => 'inactive']);
+        $this->get("/list/{$table->uid}")->assertOk()->assertDontSee('data-table-schema=', false);
+        $this->getJson("/api/user-interface/v1/auth/table/{$table->uid}")->assertOk()->assertJsonPath('response_schema.data.message', 'Table schema not found');
+    }
+
     public function test_the_list_page_serves_its_mode_and_record_urls(): void
     {
         $table = $this->table();
@@ -64,9 +100,11 @@ class ListPageUrlTest extends TestCase
         $this->actingAs($this->makeUser('super-admin'));
         $split = 'data-skeleton-mode="split" class="ui-split-skeleton';
 
+        $tablePlaceholder = '<th><span class="placeholder rounded"';
+
         // Default (table view): the table placeholder shows, the split one is hidden.
-        $this->get("/list/{$table->uid}")->assertOk()
-            ->assertSee('data-skeleton-mode="table" class=""', false)
+        $this->get("/list/{$table->uid}")->assertOk()->assertSee($tablePlaceholder, false)
+            ->assertSee('data-skeleton-mode="table" class="flex-grow-1 overflow-hidden "', false)
             ->assertSee($split.'  d-none', false);
 
         // ?mode=split with a record: the split placeholder with the record on the right.
@@ -75,7 +113,7 @@ class ListPageUrlTest extends TestCase
 
         // Table view with a record: the record full width, no table placeholder.
         $this->get("/list/{$table->uid}/view/form/demo-form/data/01ABC")->assertOk()
-            ->assertDontSee('bg-info-subtle rounded col-3 p-3', false);
+            ->assertDontSee($tablePlaceholder, false);
     }
 
     public function test_the_form_api_names_the_form_and_finds_it_by_uid_too(): void

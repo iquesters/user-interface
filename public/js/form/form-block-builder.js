@@ -72,7 +72,8 @@ async function setupFormBlock(formCol, formMeta) {
         }
 
         if (!entityData && entityUId) {
-            entityData = await fetchFormRecord(formMeta, entityUId);
+            // Creating for a record ("uid_from"): the uid is that record's, there is none of the form's own yet.
+            entityData = form.dataset.formMode === 'create' ? null : await fetchFormRecord(formMeta, entityUId);
         }
 
         if (entityData) {

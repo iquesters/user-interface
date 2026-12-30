@@ -153,7 +153,11 @@ function renderInboxView(tableElement, cache, dtConfig, entityName, schema, targ
         {
             data: null,
             orderable: false,
-            render: (row) => renderInboxRow(row, columns, schema)
+            render: (row) => {
+                const actions = renderRowActions(schema, row);
+
+                return renderInboxRow(row, columns, schema) + (actions ? `<div class="d-flex flex-wrap gap-2 mt-1">${actions}</div>` : '');
+            }
         }
     ];
     

@@ -233,7 +233,7 @@
     <!-- Header Section -->
     <div class="mb-4">
       <div class="placeholder-wave">
-        <div class="bg-info-subtle rounded col-12 p-4 mb-2"></div>
+        <div class="bg-secondary bg-opacity-25 rounded col-12 p-4 mb-2"></div>
       </div>
     </div>
     @endif
@@ -248,11 +248,11 @@
             {{-- View mode is a details list (renderReadOnlyField): label line, value line, divider. --}}
             <div class="{{ $skeletonField['cols'] }}">
                 <div class="py-1">
-                    <div class="bg-info-subtle rounded col-3" style="height: 0.75rem;"></div>
+                    <div class="bg-secondary bg-opacity-25 rounded col-3" style="height: 0.75rem;"></div>
                     @if ($skeletonField['image'] ?? null)
-                        <div class="bg-info-subtle rounded mt-2" style="max-width: {{ $skeletonField['image'] }}; aspect-ratio: 1 / 1;"></div>
+                        <div class="bg-secondary bg-opacity-25 rounded mt-2" style="max-width: {{ $skeletonField['image'] }}; aspect-ratio: 1 / 1;"></div>
                     @else
-                        <div class="bg-info-subtle rounded col-7 mt-2" style="height: 1.1rem;"></div>
+                        <div class="bg-secondary bg-opacity-25 rounded col-7 mt-2" style="height: 1.1rem;"></div>
                     @endif
                 </div>
             </div>
@@ -263,16 +263,16 @@
                      inside is thinner, like text. Control height mirrors the
                      real input/textarea (see height above). --}}
                 <div class="d-flex align-items-center mb-2" style="height: 1.5rem;">
-                    <div class="bg-info-subtle rounded col-5" style="height: 1rem;"></div>
+                    <div class="bg-secondary bg-opacity-25 rounded col-5" style="height: 1rem;"></div>
                 </div>
                 @if ($skeletonField['buttons'] ?? 0)
                     <div class="d-flex flex-wrap gap-2">
                         @for ($b = 0; $b < $skeletonField['buttons']; $b++)
-                            <div class="bg-info-subtle" style="width: 5.5rem; height: 2.6rem; border-radius: 0.7rem;"></div>
+                            <div class="bg-secondary bg-opacity-25" style="width: 5.5rem; height: 2.6rem; border-radius: 0.7rem;"></div>
                         @endfor
                     </div>
                 @else
-                    <div class="bg-info-subtle rounded col-12" style="height: {{ $skeletonField['height'] }};"></div>
+                    <div class="bg-secondary bg-opacity-25 rounded col-12" style="height: {{ $skeletonField['height'] }};"></div>
                 @endif
             </div>
           @endforeach
@@ -281,24 +281,24 @@
         {{-- Schema not resolvable server-side (System B / not yet seeded) — generic fallback --}}
         <div class="row mb-3">
             <div class="col-6">
-                <div class="bg-info-subtle rounded col-6 p-2 mb-2"></div>
-                <div class="bg-info-subtle rounded col-12 p-4"></div>
+                <div class="bg-secondary bg-opacity-25 rounded col-6 p-2 mb-2"></div>
+                <div class="bg-secondary bg-opacity-25 rounded col-12 p-4"></div>
             </div>
             <div class="col-6">
-                <div class="bg-info-subtle rounded col-5 p-2 mb-2"></div>
-                <div class="bg-info-subtle rounded col-12 p-4"></div>
+                <div class="bg-secondary bg-opacity-25 rounded col-5 p-2 mb-2"></div>
+                <div class="bg-secondary bg-opacity-25 rounded col-12 p-4"></div>
             </div>
         </div>
-        <div class="bg-info-subtle rounded col-2 p-2 mb-2"></div>
-        <div class="bg-info-subtle rounded col-9 p-4 mb-3"></div>
+        <div class="bg-secondary bg-opacity-25 rounded col-2 p-2 mb-2"></div>
+        <div class="bg-secondary bg-opacity-25 rounded col-9 p-4 mb-3"></div>
         <div class="row mb-3">
             <div class="col-5">
-                <div class="bg-info-subtle rounded col-6 p-2 mb-2"></div>
-                <div class="bg-info-subtle rounded col-12 p-4"></div>
+                <div class="bg-secondary bg-opacity-25 rounded col-6 p-2 mb-2"></div>
+                <div class="bg-secondary bg-opacity-25 rounded col-12 p-4"></div>
             </div>
             <div class="col-7">
-                <div class="bg-info-subtle rounded col-5 p-2 mb-2"></div>
-                <div class="bg-info-subtle rounded col-12 p-4"></div>
+                <div class="bg-secondary bg-opacity-25 rounded col-5 p-2 mb-2"></div>
+                <div class="bg-secondary bg-opacity-25 rounded col-12 p-4"></div>
             </div>
         </div>
       @endif
@@ -312,10 +312,10 @@
         @foreach ($actionRow['items'] as $item)
           @if ($item['shape'] === 'link')
             {{-- Plain-text link (addAction() gives it no button chrome) — a short, thin bar, not a box --}}
-            <div class="bg-info-subtle rounded" style="width: 130px; height: 0.9rem;"></div>
+            <div class="bg-secondary bg-opacity-25 rounded" style="width: 130px; height: 0.9rem;"></div>
           @else
             {{-- Button placeholder at the real .btn height for its size --}}
-            <div class="bg-info-subtle rounded" style="width: 90px; height: {{ $item['height'] }};"></div>
+            <div class="bg-secondary bg-opacity-25 rounded" style="width: 90px; height: {{ $item['height'] }};"></div>
           @endif
         @endforeach
       </div>
@@ -324,7 +324,7 @@
     {{-- Just a button (a form with no fields, e.g. "Continue to payment"): a button-sized placeholder, nothing else. --}}
     <div class="d-flex gap-2 placeholder-wave">
       @for ($i = 0; $i < $skeletonButtonCount; $i++)
-        <div class="bg-info-subtle rounded" style="width: 160px; height: 2.5rem;"></div>
+        <div class="bg-secondary bg-opacity-25 rounded" style="width: 160px; height: 2.5rem;"></div>
       @endfor
     </div>
     @elseif ($skeletonButtonCount > 0)
@@ -332,7 +332,7 @@
     {{-- As the real buttons: the action bar's gap and line above them (lab-form-actions), button-sized placeholders. --}}
     <div class="d-flex justify-content-end gap-2 placeholder-wave lab-form-actions">
       @for ($i = 0; $i < $skeletonButtonCount; $i++)
-        <div class="bg-info-subtle rounded" style="width: 96px; height: 2.5rem;"></div>
+        <div class="bg-secondary bg-opacity-25 rounded" style="width: 96px; height: 2.5rem;"></div>
       @endfor
     </div>
     @endif

@@ -145,6 +145,11 @@ function resolveFormInfoConfig(formMeta = {}) {
     };
 }
 
+/** The form's address for its record: the uid stays one part of the path, whatever it holds. */
+function recordEndpoint(endpoint, uid) {
+    return endpoint ? endpoint.replace('{uid}', encodeURIComponent(uid || '')) : null;
+}
+
 function resolveFormTransportConfig(formMeta = {}) {
     const modeConfig = resolveModeConfig(formMeta);
 
@@ -259,7 +264,7 @@ function buildFormRoute(formId, entityUid, mode = 'view') {
 function buildFormSkeletonElement(schema = null, formMode = 'edit') {
     const meta = schema ? applyModeOverrides({ ...schema, formMode }) : { formMode };
     const readOnly = formMode === 'view';
-    const bar = (classes, style) => `<div class="bg-info-subtle rounded ${classes}" style="${style}"></div>`;
+    const bar = (classes, style) => `<div class="bg-secondary bg-opacity-25 rounded ${classes}" style="${style}"></div>`;
 
     const skeleton = document.createElement(HTML_TAG.DIV);
     skeleton.className = 'form-skeleton placeholder-wave w-100 p-1';
@@ -293,7 +298,7 @@ function buildFormSkeletonElement(schema = null, formMode = 'edit') {
         if (!isSpacer && readOnly && field.type === 'image') {
             // Picture (renderReadOnlyImage): label line + square.
             const maxWidth = field.maxWidth || '240px';
-            col.innerHTML = `<div class="py-1">${bar('col-3', 'height: 0.75rem;')}<div class="mt-2 bg-info-subtle rounded" style="max-width: ${maxWidth}; aspect-ratio: ${field.aspectRatio || '1 / 1'};"></div></div>`;
+            col.innerHTML = `<div class="py-1">${bar('col-3', 'height: 0.75rem;')}<div class="mt-2 bg-secondary bg-opacity-25 rounded" style="max-width: ${maxWidth}; aspect-ratio: ${field.aspectRatio || '1 / 1'};"></div></div>`;
         } else if (!isSpacer && readOnly) {
             // Details grid (renderReadOnlyField): small label line, value line, no divider.
             col.innerHTML = `<div class="py-1">${bar('col-3', 'height: 0.75rem;')}<div class="mt-2">${bar('col-7', 'height: 1.1rem;')}</div></div>`;
@@ -622,6 +627,17 @@ async function switchFormMode(formElement, nextMode, formMeta) {
         nextForm.__entityDataCache = currentFormData;
     }
 
+    // A record section: back in view it has the record it was opened with again.
+    const section = formElement.__recordSection
+        || (formElement.dataset.recordSource === 'record-section' ? { record: formElement.__entityDataCache, url: formElement.dataset.recordUrl || '' } : null);
+    nextForm.__recordSection = section;
+    if (section && nextMode === 'view') {
+        nextForm.dataset.formData = JSON.stringify(section.record);
+        nextForm.__entityDataCache = section.record;
+        nextForm.dataset.recordSource = 'record-section';
+        nextForm.dataset.recordUrl = section.url;
+    }
+
     nextForm.dataset.formMode = nextMode;
 
     const nextFormMeta = await setupForm(nextForm);
@@ -893,9 +909,7 @@ async function setupForm(formElement) {
 
     const transportConfig = resolveFormTransportConfig(formMeta);
     formMeta.method = transportConfig.method;
-    formMeta.endpoint = transportConfig.endpoint
-        ? transportConfig.endpoint.replace('{uid}', formElement.dataset.entityUid || '')
-        : null;
+    formMeta.endpoint = recordEndpoint(transportConfig.endpoint, formElement.dataset.entityUid);
     formElement.__formMeta = formMeta;
     // This form element itself (not saved with the settings): another form with the same id on the
     // page (e.g. an "Add a venue" form above a venue's record) must not be the one filled in.
@@ -1152,15 +1166,21 @@ async function renderFormViewComponent(container, formMeta, formElement, compone
     }
 
     const uid = formElement.dataset.entityUid;
-    container.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton() : '';
+    container.innerHTML = typeof renderComponentSkeleton === 'function' ? renderComponentSkeleton(formElement) : '';
+    // A record section has its record already, from the table's data_url (recordUrl), else only the list's row.
+    const given = formElement.dataset.recordSource === 'record-section' ? formElement.__entityDataCache : null;
+    const givenFrom = formElement.dataset.recordUrl;
 
     const endpoint = formMeta.dataEndpoint
         ? formMeta.dataEndpoint.replace('{uid}', encodeURIComponent(uid))
         : (formMeta.entity && typeof entityRecordUrl === 'function' ? entityRecordUrl('show', formMeta.entity, uid) : null);
 
+    // Not asked for again when it came from there, or when the form names no address of its own.
+    const isWhole = given && (!endpoint || (givenFrom && (!formMeta.dataEndpoint || endpoint === givenFrom)));
+
     const [template, record] = await Promise.all([
         fetchComponentTemplate(componentName, null),
-        endpoint && typeof fetchSessionJsonData === 'function' ? fetchSessionJsonData(endpoint) : null,
+        !isWhole && endpoint && typeof fetchSessionJsonData === 'function' ? fetchSessionJsonData(endpoint) : null,
     ]);
 
     if (!template?.success || !template.html) {
@@ -1169,7 +1189,7 @@ async function renderFormViewComponent(container, formMeta, formElement, compone
         return false;
     }
 
-    const row = record && typeof record === 'object' && !Array.isArray(record) ? { uid, ...record } : { uid };
+    const row = record && typeof record === 'object' && !Array.isArray(record) ? { uid, ...given, ...record } : { uid, ...given };
     container.innerHTML = hydrateComponentTemplate(template.html, template.bindings || {}, row);
 
     if (typeof initializeDetailViewScripts === 'function') {
@@ -1215,7 +1235,8 @@ async function renderFormForModal(formElement, formMeta) {
         entityData = formData;
     }
 
-    if (!entityData && entityUId) {
+    // Creating for a record ("uid_from"): the uid is that record's, there is none of the form's own yet.
+    if (!entityData && entityUId && formMeta.formMode !== 'create') {
         entityData = await fetchFormRecord(formMeta, entityUId);
     }
 

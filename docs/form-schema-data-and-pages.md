@@ -157,6 +157,8 @@ A long form whose parts people jump between (an event: basics, seating, ticketsâ
 
 - In table view, clicking a row opens split view with that record's details; the details' close button goes back to table view.
 - Add a Create button to a list page with the table schema key `"create": {"form": "user-details", "label": "Create user"}`. The form schema needs a `create` mode (`method` + `endpoint`; for entity forms `POST /api/user-interface/v1/entity/store/{table}`). Use `"requiredIn": ["create"]` for fields required only when creating (e.g. a password).
+- A list of what belongs to one record (an event's crew at `/list/{table}?event={uid}`): `"create": {"form": "event-crew-add", "label": "Add crew", "uid_from": "event"}` puts that query parameter in the `{uid}` of the form's `endpoint` and `optionsFrom`. Without the parameter, or with a value that is no uid, the button isn't shown.
+- Quick buttons in each row, for a change people make to many records one after the other: `"row_actions": [{"label": "Show", "icon": "fas fa-eye", "class": "btn-outline-success", "method": "PUT", "url": "/events/manage/screen/posts/{uid}", "data": {"wall_status": "shown"}, "when": {"wall_status": ["waiting", "hidden"]}}]`. The endpoint checks who may do it and answers with the row's new values in `data`. The table then dispatches `lab-table:row-action` (`detail`: `action`, `before`, `after`).
 
 ## Read-only fields
 

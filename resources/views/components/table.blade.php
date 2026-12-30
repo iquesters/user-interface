@@ -22,6 +22,15 @@
             $create = null;
         }
     }
+    // "uid_from": the page's query parameter with the {uid} of the form's addresses (one event's list:
+    // ?event=…). Without it, or with something that is no uid, there is nothing to add to: no button.
+    $createUid = null;
+    if ($create && ! empty($create['uid_from'])) {
+        $createUid = request()->query($create['uid_from']);
+        if (! is_string($createUid) || ! preg_match('/^[A-Za-z0-9_-]+$/D', $createUid)) {
+            $create = null;
+        }
+    }
 @endphp
     {{-- Actions Bar with Refresh, Bulk Actions, Select Hint, and View Toggle --}}
     <div class="d-flex justify-content-between align-items-center">
@@ -229,6 +238,7 @@
                         id="createRecordBtn"
                         data-form="{{ $create['form'] }}"
                         data-label="{{ $create['label'] ?? 'Create' }}"
+                        @if ($createUid) data-uid="{{ $createUid }}" @endif
                         title="{{ $create['label'] ?? 'Create' }}">
                     <i class="fas fa-plus"></i>
                     <span class="d-none d-sm-inline">{{ $create['label'] ?? 'Create' }}</span>

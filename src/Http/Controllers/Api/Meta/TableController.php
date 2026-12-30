@@ -65,18 +65,7 @@ class TableController extends Controller
                 if ($table) {
                     $response->message = 'Table schema found';
 
-                    // ✅ Decode schema safely whether it's a JSON string or array
-                    $schema = $table->schema;
-                    if (is_string($schema)) {
-                        $schema = json_decode($schema, true);
-                    }
-
-                    // ✅ Decode nested dt-options if present
-                    if (isset($schema['dt-options']) && is_string($schema['dt-options'])) {
-                        $schema['dt-options'] = json_decode($schema['dt-options'], true);
-                    }
-
-                    $response->data = $schema;
+                    $response->data = $table->forScripts();
                 } else {
                     $response->message = 'Table schema not found';
                 }
@@ -127,18 +116,7 @@ class TableController extends Controller
                 if ($table) {
                     $response->message = 'Table schema found';
 
-                    // ✅ Handle both string or array cases safely
-                    $schema = $table->schema;
-                    if (is_string($schema)) {
-                        $schema = json_decode($schema, true);
-                    }
-
-                    // ✅ Decode dt-options if it's a string
-                    if (isset($schema['dt-options']) && is_string($schema['dt-options'])) {
-                        $schema['dt-options'] = json_decode($schema['dt-options'], true);
-                    }
-
-                    $response->data = $schema;
+                    $response->data = $table->forScripts();
                 } else {
                     $response->message = 'Table schema not found';
                 }

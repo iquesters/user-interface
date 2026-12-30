@@ -206,7 +206,7 @@ function replaceTemplateTokens(template = '', values = {}) {
 
     Object.entries(values).forEach(([key, value]) => {
         const token = `__${String(key).toUpperCase()}__`;
-        output = output.replaceAll(token, escapeDetailHtml(value ?? ''));
+        output = output.replaceAll(token, () => escapeDetailHtml(value ?? ''));
     });
 
     return output;
@@ -238,8 +238,9 @@ function renderKeyValueRowsBinding(binding = {}, row = {}, metaMap = {}) {
             }
 
             return rowTemplate
-                .replaceAll('__LABEL__', escapeDetailHtml(item.label || ''))
-                .replaceAll('__VALUE__', escapeDetailHtml(value));
+                .replaceAll('__ICON__', () => escapeDetailHtml(item.icon || ''))
+                .replaceAll('__LABEL__', () => escapeDetailHtml(item.label || ''))
+                .replaceAll('__VALUE__', () => escapeDetailHtml(value));
         })
         .filter(Boolean)
         .join('');
@@ -272,8 +273,66 @@ function renderBadgesBinding(binding = {}, row = {}, metaMap = {}) {
     return (binding.template || '__BADGES__').replace('__BADGES__', badges);
 }
 
+/**
+ * "type": "list": a record's own list (an order's items, a history), one "item" each. An item is a
+ * small component of its own: HTML and bindings, read from that item.
+ *   {"type": "list", "paths": ["items"], "item": {"html": "<li>__NAME__</li>", "bindings": {"__NAME__": {"type": "text", "paths": ["name"]}}},
+ *    "template": "<ul>__ITEMS__</ul>", "fallback_template": ""}
+ */
+function renderListBinding(binding = {}, row = {}, metaMap = {}) {
+    const items = getFirstRowValue(row, metaMap, binding.paths || [], null);
+    if (!Array.isArray(items) || items.length === 0) {
+        return binding.fallback_template || '';
+    }
+
+    const html = items
+        .map((item) => hydrateComponentTemplate(binding.item?.html || '', binding.item?.bindings || {}, item && typeof item === 'object' ? item : { value: item }))
+        .join('');
+
+    return (binding.template || '__ITEMS__').replace('__ITEMS__', () => html);
+}
+
+/**
+ * "type": "html": a part the module draws itself for the record (an event's menus, a venue's seat
+ * plan): {"type": "html", "url": "/events/manage/{uid}/links"}. For opened records, not for rows:
+ * it is one request each. Only an address of this site. "template" is what goes around it (a
+ * section: __HTML__), "when" shows it only for some records, as a record section's.
+ */
+function renderHtmlBinding(binding = {}, row = {}) {
+    const url = String(binding.url || '').replace('{uid}', encodeURIComponent(row?.uid || ''));
+
+    if (!/^\/(?![/\\])/.test(url) || !recordSectionVisible(binding, row)) {
+        return '';
+    }
+    const part = `<div data-component-html="${escapeDetailHtml(url)}"><span class="placeholder-glow d-block" aria-hidden="true"><span class="placeholder col-6 rounded"></span></span></div>`;
+
+    return (binding.template || '__HTML__').replace('__HTML__', () => part);
+}
+
+/** Fills the parts a module draws itself ("type": "html") in a component just shown. */
+async function loadComponentParts(container) {
+    await Promise.all([...(container?.querySelectorAll?.('[data-component-html]') || [])].map(async (part) => {
+        const url = part.dataset.componentHtml;
+        part.removeAttribute('data-component-html');
+        try {
+            const response = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' } });
+            if (!response.ok || response.redirected) {
+                throw new Error(String(response.status));
+            }
+            part.innerHTML = await response.text();
+        } catch (error) {
+            console.warn('A part of the record could not be loaded.', url, error);
+            part.innerHTML = '<p class="small text-danger mb-0">This part could not be shown. Reload the page; if it stays, tell the administrator.</p>';
+        }
+    }));
+}
+
 function renderBindingValue(binding = {}, row = {}, metaMap = {}) {
     switch (binding.type) {
+        case 'list':
+            return renderListBinding(binding, row, metaMap);
+        case 'html':
+            return renderHtmlBinding(binding, row);
         case 'template':
             return renderTemplateBinding(binding, row, metaMap);
         case 'key_value_rows':
@@ -295,7 +354,8 @@ function hydrateComponentTemplate(templateHtml, bindings = {}, row = {}) {
     let hydratedHtml = templateHtml;
 
     Object.entries(bindings || {}).forEach(([placeholder, binding]) => {
-        hydratedHtml = hydratedHtml.replaceAll(placeholder, renderBindingValue(binding, row, metaMap));
+        const value = renderBindingValue(binding, row, metaMap);
+        hydratedHtml = hydratedHtml.replaceAll(placeholder, () => value);
     });
 
     return hydratedHtml;
@@ -436,36 +496,25 @@ function renderFallbackDetailComponent(data = {}) {
 }
 
 /**
- * Loading placeholder while a details component loads: the usual record
- * layout (picture, title, subtitle, a few label/value rows), like the form
- * skeleton does for forms.
+ * What shows while a record's component loads: made on the server from the component itself
+ * (Support\ComponentSkeleton, schema.__recordSkeleton, see table-init.js), else a few lines.
  */
-function renderComponentSkeleton() {
-    const row = () => `
+function renderComponentSkeleton(schema = null) {
+    const line = `
         <div class="d-flex flex-column flex-sm-row gap-1 gap-sm-3 py-1">
             <span class="placeholder col-4 col-sm-3 rounded"></span>
             <span class="placeholder col-7 col-sm-6 rounded"></span>
         </div>`;
 
-    return `
-        <div class="component-skeleton placeholder-glow px-3 px-lg-4 pb-3" aria-hidden="true">
-            <div class="d-flex align-items-center gap-3 mb-4">
-                <span class="placeholder rounded-circle flex-shrink-0" style="width: 72px; height: 72px;"></span>
-                <div class="flex-grow-1">
-                    <span class="placeholder col-6 rounded mb-2 d-block" style="height: 1.25rem;"></span>
-                    <span class="placeholder col-4 rounded d-block"></span>
-                </div>
-            </div>
-            ${row()}${row()}${row()}${row()}${row()}
-        </div>`;
+    return `<div class="component-skeleton placeholder-glow" aria-hidden="true">${schema?.__recordSkeleton || `<div class="px-3 px-lg-4 pb-3">${line.repeat(5)}</div>`}</div>`;
 }
 
 /**
- * Loading placeholder for a whole record panel (header, actions row,
- * component), shown while the record itself loads, e.g. a record URL opened
- * by a reload. Matches the record placeholder in ui/inc/list-skeleton.
+ * Loading placeholder for a whole record panel (header, actions row, component), shown while the
+ * record itself loads, e.g. a record URL opened by a reload. Matches the record placeholder in
+ * ui/inc/list-skeleton.
  */
-function renderRecordSkeleton() {
+function renderRecordSkeleton(schema = null) {
     return `
         <div class="placeholder-glow d-flex flex-column w-100" aria-hidden="true">
             <div class="d-flex justify-content-between align-items-center pt-2 pb-1 px-3 border-bottom">
@@ -475,11 +524,7 @@ function renderRecordSkeleton() {
                 </div>
                 <span class="placeholder rounded" style="width: 1rem; height: 1rem;"></span>
             </div>
-            <div class="d-flex gap-2 px-3 py-2">
-                <span class="placeholder rounded" style="width: 3.5rem; height: 1.25rem;"></span>
-                <span class="placeholder rounded" style="width: 4rem; height: 1.25rem;"></span>
-            </div>
-            <div class="pt-2">${renderComponentSkeleton()}</div>
+            <div class="px-3 pt-3">${renderComponentSkeleton(schema)}</div>
         </div>`;
 }
 
@@ -914,7 +959,11 @@ function appendHybridDetailActions(rightPanelEle, contentContainer, detailContex
     );
 
     actionWrapper.appendChild(editButton);
-    actionWrapper.appendChild(deleteButton);
+    // As the form's own view mode: "allowDelete": false in its schema means no bin.
+    const form = typeof getCachedFormSchema === 'function' ? getCachedFormSchema(detailContext.detailConfig?.formSchemaUid) : null;
+    if ((form?.modes ?? form?.schema?.modes)?.view?.allowDelete !== false) {
+        actionWrapper.appendChild(deleteButton);
+    }
     rightPanelEle.insertBefore(actionWrapper, contentContainer);
 }
 
@@ -1085,9 +1134,14 @@ async function loadDetailComponent(rightPanelEle, schema, data, options = {}) {
     // Content container - using Bootstrap classes
     const contentContainer = document.createElement('div');
     contentContainer.className = `${TABLE_SELECTOR_DETAIL_CONTENT.slice(1)} flex-grow-1 ${TABLE_CLASS_W_100} overflow-auto p-2`;
-    // Form-shaped skeleton (no spinner); refined below once the schema is known.
+    // The record's own shape from the first moment; without one a form's (no spinner), refined below
+    // once the schema is known.
     const detailFormMode = options.formMode || 'view';
-    showFormSkeleton(contentContainer, null, detailFormMode);
+    if (schema?.__recordSkeleton && detailFormMode === 'view') {
+        contentContainer.innerHTML = renderComponentSkeleton(schema);
+    } else {
+        showFormSkeleton(contentContainer, null, detailFormMode);
+    }
 
     // Assemble the panel
     rightPanelEle.appendChild(header);
@@ -1136,7 +1190,7 @@ async function loadDetailComponent(rightPanelEle, schema, data, options = {}) {
         // A component renders first: a record-shaped skeleton, not a form's.
         const componentFirst = detailAttempts[0]?.type === DETAIL_RENDER_MODE_COMPONENT;
         if (componentFirst) {
-            contentContainer.innerHTML = renderComponentSkeleton();
+            contentContainer.innerHTML = renderComponentSkeleton(schema);
             // The Edit/Delete row goes above the component: add it now, so the
             // skeleton sits where the component will (no jump when it renders).
             appendHybridDetailActions(rightPanelEle, contentContainer, detailContext);
@@ -1303,6 +1357,7 @@ function initializeInboxSummaryComponents(container) {
 
 function initializeDetailViewScripts(container) {
     executeComponentScripts(container);
+    loadComponentParts(container);
     
     const event = new CustomEvent(TABLE_EVENT_INBOX_DETAIL_LOADED, { 
         bubbles: true,

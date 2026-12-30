@@ -103,6 +103,13 @@ function renderLazyDataTable(tableElement, cache, dtConfig, entityName) {
         }
     });
 
+    // Quick buttons (table schema "row_actions"), in a last column of their own.
+    const listSchema = tableElement.__viewManager?.schema;
+    const hasRowActions = tableRowActions(listSchema).length > 0;
+    if (hasRowActions) {
+        theadRow.appendChild(document.createElement("th"));
+    }
+
     const resolvedColumns = [
     {
         data: null,
@@ -120,7 +127,16 @@ function renderLazyDataTable(tableElement, cache, dtConfig, entityName) {
             // Sortable only when the server can sort it (main column or meta key).
             orderable: col.orderable !== false && resolveSortField(col) !== null,
             render: (row) => renderCell(col, row, rootFormSchemaUid),
-        }))
+        })),
+    ...(hasRowActions ? [{
+        data: null,
+        title: '',
+        orderable: false,
+        searchable: false,
+        className: 'text-nowrap',
+        responsivePriority: 1, // on a narrow screen the other columns fold away first
+        render: (row) => renderRowActions(listSchema, row),
+    }] : []),
 ];
 
     // Server field per DataTables column index (0 = checkbox) for sorting.
@@ -371,7 +387,8 @@ async function prefetchNextBatch(cache, entityName, currentStart, currentLength,
 /**
  * While a page of rows loads: placeholder rows shaped like the rows that
  * will come (no spinner). Table view: one bar per column; split view's
- * list: a picture and two lines, like a row component.
+ * list: the row's own shape, made by the page from its component
+ * (schema.__rowSkeleton, see ui/inc/list-skeleton), else two lines.
  */
 function showTableLoader(tableElement) {
     const tbody = tableElement.querySelector(TABLE_SELECTOR_TBODY);
@@ -383,18 +400,12 @@ function showTableLoader(tableElement) {
     const rowCount = Math.min(Math.max(pageLength, 1), 10);
 
     if (tableElement.classList.contains(TABLE_SELECTOR_INBOX_LIST.slice(1))) {
+        const shape = tableElement.__sourceTable?.__viewManager?.schema?.__rowSkeleton
+            || '<span class="placeholder col-7 rounded d-block mb-1"></span><span class="placeholder col-5 rounded d-block" style="height: 0.6rem;"></span>';
         const row = `
             <tr class="${TABLE_CLASS_BORDER_BOTTOM} ${TABLE_CLASS_BORDER_LIGHT_SUBTLE}" aria-hidden="true">
                 <td class="${TABLE_SELECTOR_CHECKBOX_COLUMN.slice(1)}"><span class="placeholder rounded d-inline-block" style="width: 1rem; height: 1rem;"></span></td>
-                <td>
-                    <div class="${TABLE_CLASS_D_FLEX} ${TABLE_CLASS_ALIGN_ITEMS_CENTER} ${TABLE_CLASS_GAP_2} placeholder-glow py-1">
-                        <span class="placeholder rounded-circle flex-shrink-0" style="width: 2.25rem; height: 2.25rem;"></span>
-                        <div class="flex-grow-1">
-                            <span class="placeholder col-7 rounded d-block mb-1"></span>
-                            <span class="placeholder col-5 rounded d-block" style="height: 0.6rem;"></span>
-                        </div>
-                    </div>
-                </td>
+                <td><div class="placeholder-glow">${shape}</div></td>
             </tr>`;
         tbody.innerHTML = row.repeat(rowCount);
         return;
