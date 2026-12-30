@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - **A list that is switched off isn't shown** at its address, as before the page brought its own table (`TableSchema::forScripts()`, the same for the page and the API).
 - **A form in a record section reads its own `dataEndpoint` again** for its view component, unless the list has given the record from there; it could show old values after another section was saved.
 - `TableComponents::give()` notes the system as who changed the list.
+- **Edit, then Cancel in a record section shows the record again**; its view component was empty.
+- A section asks for its record itself when the list's `data_url` gave none.
+- A *Create* form with `uid_from` doesn't look for a record of its own, and its steps begin as for something new.
 - **A part of an opened record that can't be loaded says so** instead of showing its placeholder for ever.
 
 ### Added (30 Dec): more in a record component, and placeholders of its own shape

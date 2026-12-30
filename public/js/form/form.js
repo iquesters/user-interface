@@ -627,6 +627,17 @@ async function switchFormMode(formElement, nextMode, formMeta) {
         nextForm.__entityDataCache = currentFormData;
     }
 
+    // A record section: back in view it has the record it was opened with again.
+    const section = formElement.__recordSection
+        || (formElement.dataset.recordSource === 'record-section' ? { record: formElement.__entityDataCache, url: formElement.dataset.recordUrl || '' } : null);
+    nextForm.__recordSection = section;
+    if (section && nextMode === 'view') {
+        nextForm.dataset.formData = JSON.stringify(section.record);
+        nextForm.__entityDataCache = section.record;
+        nextForm.dataset.recordSource = 'record-section';
+        nextForm.dataset.recordUrl = section.url;
+    }
+
     nextForm.dataset.formMode = nextMode;
 
     const nextFormMeta = await setupForm(nextForm);

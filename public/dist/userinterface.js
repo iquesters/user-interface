@@ -2943,7 +2943,8 @@ async function setupFormBlock(formCol, formMeta) {
         }
 
         if (!entityData && entityUId) {
-            entityData = await fetchFormRecord(formMeta, entityUId);
+            // Creating for a record ("uid_from"): the uid is that record's, there is none of the form's own yet.
+            entityData = form.dataset.formMode === 'create' ? null : await fetchFormRecord(formMeta, entityUId);
         }
 
         if (entityData) {
@@ -4665,7 +4666,7 @@ function setupFormSteps(formElement, formMeta) {
         return null;
     }
 
-    const editing = Boolean(formElement.dataset.entityUid);
+    const editing = Boolean(formElement.dataset.entityUid) && formElement.dataset.formMode !== 'create';
     const state = {
         formElement,
         formMeta,
@@ -6095,6 +6096,17 @@ async function switchFormMode(formElement, nextMode, formMeta) {
     if (currentFormData && typeof currentFormData === 'object') {
         nextForm.dataset.formData = JSON.stringify(currentFormData);
         nextForm.__entityDataCache = currentFormData;
+    }
+
+    // A record section: back in view it has the record it was opened with again.
+    const section = formElement.__recordSection
+        || (formElement.dataset.recordSource === 'record-section' ? { record: formElement.__entityDataCache, url: formElement.dataset.recordUrl || '' } : null);
+    nextForm.__recordSection = section;
+    if (section && nextMode === 'view') {
+        nextForm.dataset.formData = JSON.stringify(section.record);
+        nextForm.__entityDataCache = section.record;
+        nextForm.dataset.recordSource = 'record-section';
+        nextForm.dataset.recordUrl = section.url;
     }
 
     nextForm.dataset.formMode = nextMode;
@@ -12652,13 +12664,22 @@ function recordSectionVisible(section, record) {
     });
 }
 
+// The records that came from the table's data_url, not only from the list's row.
+const tableFetchedRecords = new WeakSet();
+
 async function loadSectionRecord(schema, row) {
     const url = tableRecordDataUrl(schema, row?.uid);
     if (!url || typeof fetchSessionJsonData !== 'function') {
         return row || {};
     }
     const record = await fetchSessionJsonData(url);
-    return record && typeof record === 'object' && !Array.isArray(record) ? { ...row, ...record } : (row || {});
+    if (!record || typeof record !== 'object' || Array.isArray(record)) {
+        tableFetchedRecords.delete(row);
+        return row || {};
+    }
+    const whole = { ...row, ...record };
+    tableFetchedRecords.add(whole);
+    return whole;
 }
 
 /**
@@ -12821,7 +12842,7 @@ async function renderSectionForm(body, section, record, onSaved, schema = null) 
     }
     form.__recordSkeleton = ownSkeleton ? schema.__recordSkeleton : null;
     form.dataset.recordSource = 'record-section';
-    form.dataset.recordUrl = tableRecordDataUrl(schema, record.uid) || '';
+    form.dataset.recordUrl = (tableFetchedRecords.has(record) && tableRecordDataUrl(schema, record.uid)) || '';
     form.dataset.formMode = section.mode === 'edit' ? 'edit' : 'view';
     await setupForm(form);
 

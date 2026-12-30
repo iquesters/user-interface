@@ -61,13 +61,22 @@ function recordSectionVisible(section, record) {
     });
 }
 
+// The records that came from the table's data_url, not only from the list's row.
+const tableFetchedRecords = new WeakSet();
+
 async function loadSectionRecord(schema, row) {
     const url = tableRecordDataUrl(schema, row?.uid);
     if (!url || typeof fetchSessionJsonData !== 'function') {
         return row || {};
     }
     const record = await fetchSessionJsonData(url);
-    return record && typeof record === 'object' && !Array.isArray(record) ? { ...row, ...record } : (row || {});
+    if (!record || typeof record !== 'object' || Array.isArray(record)) {
+        tableFetchedRecords.delete(row);
+        return row || {};
+    }
+    const whole = { ...row, ...record };
+    tableFetchedRecords.add(whole);
+    return whole;
 }
 
 /**
@@ -230,7 +239,7 @@ async function renderSectionForm(body, section, record, onSaved, schema = null) 
     }
     form.__recordSkeleton = ownSkeleton ? schema.__recordSkeleton : null;
     form.dataset.recordSource = 'record-section';
-    form.dataset.recordUrl = tableRecordDataUrl(schema, record.uid) || '';
+    form.dataset.recordUrl = (tableFetchedRecords.has(record) && tableRecordDataUrl(schema, record.uid)) || '';
     form.dataset.formMode = section.mode === 'edit' ? 'edit' : 'view';
     await setupForm(form);
 

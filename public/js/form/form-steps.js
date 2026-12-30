@@ -60,7 +60,7 @@ function setupFormSteps(formElement, formMeta) {
         return null;
     }
 
-    const editing = Boolean(formElement.dataset.entityUid);
+    const editing = Boolean(formElement.dataset.entityUid) && formElement.dataset.formMode !== 'create';
     const state = {
         formElement,
         formMeta,
