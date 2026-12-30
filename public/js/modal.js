@@ -144,6 +144,8 @@ async function showSchemaFormModal(config = {}) {
         preferSchemaTitle = false,
         // 'create' | 'edit' | ... : which of the schema's modes to render (default: edit).
         formMode = null,
+        // The {uid} of the form's addresses, for a form that belongs to a record.
+        entityUid = null,
     } = config
 
     if (!formId) {
@@ -159,6 +161,9 @@ async function showSchemaFormModal(config = {}) {
     const form = buildSchemaModalForm(formId, values)
     if (formMode) {
         form.dataset.formMode = formMode
+    }
+    if (entityUid) {
+        form.dataset.entityUid = entityUid
     }
     const host = document.createElement('div')
     host.appendChild(form)

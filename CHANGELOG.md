@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (30 Dec): Create on a list of one record
+- **`"uid_from"` in a table schema's `"create"`**: the name of the page's query parameter with the record the new one belongs to (`/list/{table}?event={uid}`). The form in the popup gets it as `{uid}` in its addresses. Without the parameter there is no button. Lists without the key work as before.
+
+### Added (30 Dec): quick buttons in a list's rows
+- **`"row_actions"` in a table schema**: buttons that save at once, without opening the record, in the table view and in the split view's list. `when` says for which rows. The row changes where it is and the answer's message shows in the snackbar. Lists without the key work as before.
+
 ### Fixed (28 Dec): Delete in a form
 - **A refused delete says why**, in the snackbar; before, nothing happened on the page.
 - **The list the record is in is read again**, on a page with several lists too, and the answer's message is shown in the snackbar. The panel closes on phones.

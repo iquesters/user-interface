@@ -26,6 +26,23 @@ class ListPageUrlTest extends TestCase
         ]);
     }
 
+    public function test_create_on_a_list_of_one_record_takes_the_record_from_the_address(): void
+    {
+        $table = $this->table();
+        $this->actingAs($this->makeUser('super-admin'));
+        $create = fn (array $keys) => $table->update(['schema' => ['create' => ['form' => 'demo-add', 'label' => 'Add one'] + $keys] + $table->schema]);
+
+        $create(['uid_from' => 'event']);
+        $this->get("/list/{$table->uid}?event=01ABC")->assertOk()->assertSee('data-form="demo-add"', false)->assertSee('data-uid="01ABC"', false);
+        foreach (['', '?event=', '?event[]=01ABC', '?other=01ABC'] as $query) {
+            $this->get("/list/{$table->uid}{$query}")->assertOk()->assertDontSee('id="createRecordBtn"', false);
+        }
+
+        // Without the key: as before, whatever the address says.
+        $create([]);
+        $this->get("/list/{$table->uid}?event=01ABC")->assertOk()->assertSee('data-form="demo-add"', false)->assertDontSee('data-uid=', false);
+    }
+
     public function test_the_list_page_serves_its_mode_and_record_urls(): void
     {
         $table = $this->table();

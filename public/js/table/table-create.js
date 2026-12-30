@@ -22,6 +22,8 @@ function openCreateForm(formId, { push = true } = {}) {
     showModal({
         formId,
         formMode: 'create',
+        // The record it is added to, where the schema's "create" has "uid_from".
+        entityUid: button?.dataset.form === formId ? (button.dataset.uid || null) : null,
         title: button?.dataset.form === formId ? (button.dataset.label || 'Create') : 'Create',
         submitLabel: 'Create',
     });

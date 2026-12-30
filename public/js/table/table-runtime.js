@@ -103,6 +103,13 @@ function renderLazyDataTable(tableElement, cache, dtConfig, entityName) {
         }
     });
 
+    // Quick buttons (table schema "row_actions"), in a last column of their own.
+    const listSchema = tableElement.__viewManager?.schema;
+    const hasRowActions = tableRowActions(listSchema).length > 0;
+    if (hasRowActions) {
+        theadRow.appendChild(document.createElement("th"));
+    }
+
     const resolvedColumns = [
     {
         data: null,
@@ -120,7 +127,16 @@ function renderLazyDataTable(tableElement, cache, dtConfig, entityName) {
             // Sortable only when the server can sort it (main column or meta key).
             orderable: col.orderable !== false && resolveSortField(col) !== null,
             render: (row) => renderCell(col, row, rootFormSchemaUid),
-        }))
+        })),
+    ...(hasRowActions ? [{
+        data: null,
+        title: '',
+        orderable: false,
+        searchable: false,
+        className: 'text-nowrap',
+        responsivePriority: 1, // on a narrow screen the other columns fold away first
+        render: (row) => renderRowActions(listSchema, row),
+    }] : []),
 ];
 
     // Server field per DataTables column index (0 = checkbox) for sorting.
