@@ -27,13 +27,25 @@ function open(answer) {
     for (const file of ['table-constants', 'table-renderers', 'table-record-sections', 'table-row-actions']) {
         runInContext(readFileSync(new URL(`../../public/js/table/${file}.js`, import.meta.url), 'utf8'), context);
     }
-    let row = { uid: 'c-1', text: 'Great food', state: 'waiting' };
+    let rows = [{ uid: 'c-1', text: 'Great food', state: 'waiting' }];
     const list = { __viewManager: { schema }, closest: () => null, dispatchEvent: (event) => did.push([event.type, event.detail.before.state, event.detail.after.state]) };
-    context.$ = () => ({ DataTable: () => ({ row: () => ({ data: (next) => (next ? (row = next) : row) }) }) });
+    // As DataTables: a row is its place in the list, and reading a place that is gone throws.
+    const place = (index) => ({
+        any: () => index >= 0,
+        node: () => line,
+        data(next) {
+            if (index < 0 || index >= rows.length) {
+                throw new TypeError("Cannot read properties of undefined (reading '_aData')");
+            }
+
+            return next ? (rows[index] = next) : rows[index];
+        },
+    });
+    context.$ = () => ({ DataTable: () => ({ row: (which) => place(typeof which === 'function' ? rows.findIndex((row, index) => which(index, row)) : 0) }) });
     const button = { dataset: { rowAction: '0' }, disabled: false, closest: (what) => (what === 'table' ? list : line) };
     const line = { querySelectorAll: () => [button], classList: { contains: () => false } };
 
-    return { context, button, did, row: () => row, turnTo: (next) => { row = next; } };
+    return { context, button, did, row: () => rows[0], rows: () => rows, turnTo: (...next) => { rows = next; } };
 }
 
 test('a row has the buttons its values allow, their words as text', () => {
@@ -53,14 +65,21 @@ test('one press saves and the row has the new values', async () => {
     assert.deepEqual(did, [['/comments/c-1', 'shown'], ['cache', 'c-1', 'shown'], ['success', 'On the screen.'], ['lab-table:row-action', 'waiting', 'shown']]);
 });
 
-test('an answer that comes after the list has turned to other records changes none of them', async () => {
+test('an answer that comes after the list has turned to other records changes only its own, wherever it is', async () => {
     const other = { uid: 'c-9', text: 'Too loud', state: 'waiting' };
-    const page = open(() => { page.turnTo(other); return { success: true, message: 'On the screen.', data: { uid: 'c-1', state: 'shown' } }; });
-    await page.context.runRowAction(page.button);
-    assert.deepEqual(page.row(), other);
-    // Said and told all the same.
-    assert.ok(page.did.some((done) => done[0] === 'success'));
-    assert.ok(page.did.some((done) => done[0] === 'lab-table:row-action'));
+    const own = { uid: 'c-1', text: 'Great food', state: 'waiting' };
+    for (const [next, after] of [
+        [[other], [other]],
+        [[], []],
+        [[other, own], [other, { ...own, state: 'shown' }]],
+    ]) {
+        const page = open(() => { page.turnTo(...next); return { success: true, message: 'On the screen.', data: { uid: 'c-1', state: 'shown' } }; });
+        await page.context.runRowAction(page.button);
+        assert.deepEqual(page.rows().map((row) => ({ ...row })), after);
+        // Said and told all the same.
+        assert.ok(page.did.some((done) => done[0] === 'success'));
+        assert.ok(page.did.some((done) => done[0] === 'lab-table:row-action'));
+    }
 });
 
 test('refused, or no connection: the reason, the row as it was, and the button works again', async () => {
