@@ -32,7 +32,7 @@ class FixedPictureTest extends TestCase
         return array_values(imagecolorsforindex($image, imagecolorat($image, (int) (imagesx($image) * $x), (int) (imagesy($image) * $y))));
     }
 
-    private function size(string $bytes): array
+    private function pixels(string $bytes): array
     {
         return array_slice(getimagesizefromstring($bytes), 0, 3);
     }
@@ -41,7 +41,7 @@ class FixedPictureTest extends TestCase
     {
         // A square poster as an event's cover: 16:9, its height all used.
         $fitted = FixedPicture::fit($this->picture(900, 900), 16 / 9, 1920);
-        $this->assertSame([1600, 900, IMAGETYPE_JPEG], $this->size($fitted));
+        $this->assertSame([1600, 900, IMAGETYPE_JPEG], $this->pixels($fitted));
         // Its green edge is there at all four sides: nothing is cut.
         $left = (1600 - 900) / 2 / 1600;
         foreach ([[$left + 0.0025, .5], [1 - $left - 0.0025, .5], [.4, .004], [.4, .996]] as [$x, $y]) {
@@ -54,7 +54,7 @@ class FixedPictureTest extends TestCase
         $this->assertGreaterThan($blue + 60, $red);
 
         // A wide one: whole too, filled above and below; no larger than asked.
-        $this->assertSame([1920, 1080], array_slice($this->size(FixedPicture::fit($this->picture(3000, 1000), 16 / 9, 1920)), 0, 2));
+        $this->assertSame([1920, 1080], array_slice($this->pixels(FixedPicture::fit($this->picture(3000, 1000), 16 / 9, 1920)), 0, 2));
         // Nearly the shape: it fills it, no thin strips at its sides.
         [$red, $green] = $this->at(FixedPicture::fit($this->picture(1000, 575), 16 / 9, 1920), .002, .5);
         $this->assertGreaterThan(150, $green);
@@ -63,7 +63,7 @@ class FixedPictureTest extends TestCase
     public function test_a_logo_keeps_its_empty_parts_and_a_picture_in_shape_stays_as_it_is(): void
     {
         $fitted = FixedPicture::fit($this->picture(600, 200), 1, 800, blurred: false);
-        $this->assertSame([600, 600, IMAGETYPE_PNG], $this->size($fitted));
+        $this->assertSame([600, 600, IMAGETYPE_PNG], $this->pixels($fitted));
         $this->assertSame(127, $this->at($fitted, .5, .1)[3]);
         $this->assertSame(0, $this->at($fitted, .25, .5)[3]);
 
@@ -76,7 +76,7 @@ class FixedPictureTest extends TestCase
         Storage::fake('public');
         $path = FixedPicture::store(UploadedFile::fake()->createWithContent('poster.png', $this->picture(800, 600)), 'events/one', 'public', 16 / 9, 1920);
         $this->assertMatchesRegularExpression('#^events/one/\w+\.jpg$#', $path);
-        $this->assertSame([1067, 600], array_slice($this->size(Storage::disk('public')->get($path)), 0, 2));
+        $this->assertSame([1067, 600], array_slice($this->pixels(Storage::disk('public')->get($path)), 0, 2));
 
         // In the shape already (the crop box sends it so): the file as it came.
         $ready = $this->picture(1600, 900);
