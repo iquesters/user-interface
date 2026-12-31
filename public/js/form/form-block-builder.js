@@ -406,7 +406,10 @@ async function addField(field, addTo,formMeta) {
         }
 
         // "crop": choose the area of an image before it is uploaded; with "frame", in a fixed shape.
-        if (field.type === 'file' && field.crop && field.crop.frame && typeof attachImageFrame === 'function') {
+        // Its help (the suggested size) then stays right under the field, above the picture.
+        const framed = field.type === 'file' && field.crop && field.crop.frame && typeof attachImageFrame === 'function';
+        if (framed) {
+            createHelperText(field, fragment);
             attachImageFrame(input, field, fragment);
         } else if (field.type === 'file' && field.crop && typeof attachImageCrop === 'function') {
             attachImageCrop(input, field, fragment);
@@ -460,7 +463,9 @@ async function addField(field, addTo,formMeta) {
        
         
  
-        createHelperText(field, fragment);
+        if (!framed) {
+            createHelperText(field, fragment);
+        }
 
         // Add info and feedback together
         appendFieldInfoAndFeedback(field, formContainer);

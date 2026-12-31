@@ -59,12 +59,16 @@ async function runRowAction(button) {
     const answer = result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : {};
     const after = { ...before, ...answer };
     entityCaches.get(schema.entity)?.updateRowByUid(before.uid, after);
-    record.data(after);
+    // The answer came late: the list has turned to other records, this place in it is another one's.
+    const same = record.data()?.uid === before.uid;
+    if (same) {
+        record.data(after);
+    }
     window.showSnackbar?.(resolveDynamicFormMessage(result, 'Saved.'), 'success');
 
     // The same record open beside the list shows the new values too, unless it is being edited.
     const panel = list.closest(TABLE_SELECTOR_INBOX_VIEW_CONTAINER)?.__rightPanel;
-    if (panel && line.classList.contains(TABLE_CLASS_BG_PRIMARY_SUBTLE) && !shouldWarnBeforeReplacingDetail(panel)) {
+    if (same && panel && line.classList.contains(TABLE_CLASS_BG_PRIMARY_SUBTLE) && !shouldWarnBeforeReplacingDetail(panel)) {
         loadDetailComponent(panel, schema, after);
         setInboxRowSelection(line);
     }

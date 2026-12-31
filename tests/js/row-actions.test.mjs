@@ -33,7 +33,7 @@ function open(answer) {
     const button = { dataset: { rowAction: '0' }, disabled: false, closest: (what) => (what === 'table' ? list : line) };
     const line = { querySelectorAll: () => [button], classList: { contains: () => false } };
 
-    return { context, button, did, row: () => row };
+    return { context, button, did, row: () => row, turnTo: (next) => { row = next; } };
 }
 
 test('a row has the buttons its values allow, their words as text', () => {
@@ -51,6 +51,16 @@ test('one press saves and the row has the new values', async () => {
     await context.runRowAction(button);
     assert.deepEqual({ ...row() }, { uid: 'c-1', text: 'Great food', state: 'shown' });
     assert.deepEqual(did, [['/comments/c-1', 'shown'], ['cache', 'c-1', 'shown'], ['success', 'On the screen.'], ['lab-table:row-action', 'waiting', 'shown']]);
+});
+
+test('an answer that comes after the list has turned to other records changes none of them', async () => {
+    const other = { uid: 'c-9', text: 'Too loud', state: 'waiting' };
+    const page = open(() => { page.turnTo(other); return { success: true, message: 'On the screen.', data: { uid: 'c-1', state: 'shown' } }; });
+    await page.context.runRowAction(page.button);
+    assert.deepEqual(page.row(), other);
+    // Said and told all the same.
+    assert.ok(page.did.some((done) => done[0] === 'success'));
+    assert.ok(page.did.some((done) => done[0] === 'lab-table:row-action'));
 });
 
 test('refused, or no connection: the reason, the row as it was, and the button works again', async () => {

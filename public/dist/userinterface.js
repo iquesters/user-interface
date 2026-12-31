@@ -3277,7 +3277,10 @@ async function addField(field, addTo,formMeta) {
         }
 
         // "crop": choose the area of an image before it is uploaded; with "frame", in a fixed shape.
-        if (field.type === 'file' && field.crop && field.crop.frame && typeof attachImageFrame === 'function') {
+        // Its help (the suggested size) then stays right under the field, above the picture.
+        const framed = field.type === 'file' && field.crop && field.crop.frame && typeof attachImageFrame === 'function';
+        if (framed) {
+            createHelperText(field, fragment);
             attachImageFrame(input, field, fragment);
         } else if (field.type === 'file' && field.crop && typeof attachImageCrop === 'function') {
             attachImageCrop(input, field, fragment);
@@ -3331,7 +3334,9 @@ async function addField(field, addTo,formMeta) {
        
         
  
-        createHelperText(field, fragment);
+        if (!framed) {
+            createHelperText(field, fragment);
+        }
 
         // Add info and feedback together
         appendFieldInfoAndFeedback(field, formContainer);
@@ -8556,67 +8561,33 @@ async function waitForImageCrops(form) {
  * A picture in a fixed shape, as for a banner on YouTube: a schema file field with
  * "crop": { "frame": true, "aspectRatio": 1.7778, "maxSize": 1920, "safe": 1.3333, "previews": [...] }.
  *
- * The chosen picture lies behind a box of that shape: drag it to move, the slider zooms. At first it
- * is whole; what it doesn't cover is a blurred copy of it ("fill": "none": left empty, for a logo).
- * "safe": the middle of that shape is seen everywhere, marked. "round": the circle is marked.
- * "previews": [{ "label", "ratio", "width", "round" }]: how it will look in each place.
+ * The chosen picture lies behind a box of that shape and always fills it: drag it to choose what
+ * is seen, the slider makes it larger. "safe": the middle of that shape is seen everywhere, marked.
+ * "round": the circle is marked. "previews": [{ "label", "ratio", "width", "round" }]: how it will
+ * look in each place. "transparent": a logo, sent as PNG.
  *
  * What is in the box is submitted (input.__croppedFile, input.__cropPromise: as image-crop-field.js).
- * The server keeps the same shape: Support\FixedPicture.
  */
 
-/** Where the picture lies in a box of W x H. zoom 1: whole in it; x, y: its centre, from the box's (parts of the box). */
+/** Where the picture lies in a box of W x H. zoom 1: it just fills it; x, y: its centre, from the box's (parts of the box). */
 function framePictureBox(state, width, height, W, H) {
-    const scale = Math.min(W / width, H / height) * state.zoom;
+    const scale = Math.max(W / width, H / height) * state.zoom;
     const w = width * scale;
     const h = height * scale;
-    // It never leaves a gap that it could fill, and never leaves the box.
-    const place = (size, room, at) => Math.max(Math.min(0, room - size), Math.min(Math.max(0, room - size), (room - size) / 2 + at * room));
+    // Its edges never come inside the box.
+    const place = (size, room, at) => Math.max(room - size, Math.min(0, (room - size) / 2 + at * room));
     return { x: place(w, W, state.x), y: place(h, H, state.y), w, h };
 }
 
-/** Whole at first; one that has nearly the shape fills it, without thin strips at its sides. */
-function frameStart(width, height, ratio) {
-    const off = Math.max(width / height / ratio, ratio / (width / height));
-    return { zoom: off < 1.03 ? off : 1, x: 0, y: 0 };
-}
-
-/** The smallest zoom: whole in the part seen everywhere, or in the circle. */
-function frameLeastZoom(width, height, ratio, safe, round) {
-    if (round) {
-        return 0.7;
-    }
-    return safe ? Math.min(1, safe / ratio / Math.min(1, width / height / ratio)) : 1;
-}
-
-function drawFramedPicture(canvas, image, state, blurred) {
-    const W = canvas.width;
-    const H = canvas.height;
+function drawFramedPicture(canvas, image, state, transparent) {
     const context = canvas.getContext('2d');
     context.imageSmoothingQuality = 'high';
-    context.clearRect(0, 0, W, H);
-    if (blurred) {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    if (!transparent) {
         context.fillStyle = '#ffffff';
-        context.fillRect(0, 0, W, H);
+        context.fillRect(0, 0, canvas.width, canvas.height);
     }
-    const box = framePictureBox(state, image.naturalWidth, image.naturalHeight, W, H);
-    if (blurred && (box.w < W - 0.5 || box.h < H - 0.5)) {
-        // Blurred in every browser: drawn very small, then larger step by step.
-        let from = image;
-        let size = [image.naturalWidth, image.naturalHeight];
-        [24, 96, 384].forEach(width => {
-            const step = document.createElement('canvas');
-            step.width = width;
-            step.height = Math.max(1, Math.round(width * H / W));
-            const scale = Math.max(step.width / size[0], step.height / size[1]);
-            const paint = step.getContext('2d');
-            paint.imageSmoothingQuality = 'high';
-            paint.drawImage(from, (step.width - size[0] * scale) / 2, (step.height - size[1] * scale) / 2, size[0] * scale, size[1] * scale);
-            from = step;
-            size = [step.width, step.height];
-        });
-        context.drawImage(from, 0, 0, W, H);
-    }
+    const box = framePictureBox(state, image.naturalWidth, image.naturalHeight, canvas.width, canvas.height);
     context.drawImage(image, box.x, box.y, box.w, box.h);
 }
 
@@ -8624,7 +8595,7 @@ function attachImageFrame(input, field, container) {
     const crop = field.crop;
     const ratio = Number(crop.aspectRatio) > 0 ? Number(crop.aspectRatio) : 1;
     const maxWidth = Number(crop.maxSize) > 0 ? Number(crop.maxSize) : 1920;
-    const blurred = crop.fill !== 'none';
+    const transparent = crop.transparent === true;
     const safe = Number(crop.safe) > 0 && Number(crop.safe) < ratio ? Number(crop.safe) : null;
     const make = (tag, className, css = '') => {
         const element = document.createElement(tag);
@@ -8694,10 +8665,13 @@ function attachImageFrame(input, field, container) {
     let ready = null;
 
     function draw() {
-        drawFramedPicture(canvas, image, state, blurred);
+        drawFramedPicture(canvas, image, state, transparent);
         previews.forEach(({ picture, shape }) => {
             const width = canvas.height * shape;
-            picture.getContext('2d').drawImage(canvas, (canvas.width - width) / 2, 0, width, canvas.height, 0, 0, picture.width, picture.height);
+            const paint = picture.getContext('2d');
+            // A logo's empty parts: not what was there before.
+            paint.clearRect(0, 0, picture.width, picture.height);
+            paint.drawImage(canvas, (canvas.width - width) / 2, 0, width, canvas.height, 0, 0, picture.width, picture.height);
         });
     }
 
@@ -8715,12 +8689,12 @@ function attachImageFrame(input, field, container) {
                 const own = image.naturalWidth / framePictureBox(state, image.naturalWidth, image.naturalHeight, 1, 1 / ratio).w;
                 out.width = Math.max(300, Math.min(maxWidth, Math.round(own)));
                 out.height = Math.round(out.width / ratio);
-                drawFramedPicture(out, image, state, blurred);
-                const type = blurred ? 'image/jpeg' : 'image/png';
+                drawFramedPicture(out, image, state, transparent);
+                const type = transparent ? 'image/png' : 'image/jpeg';
                 out.toBlob(blob => {
                     if (mine === turn) {
                         const name = (input.__originalName || 'image').replace(/\.[^.]+$/, '');
-                        input.__croppedFile = blob ? new File([blob], `${name}.${blurred ? 'jpg' : 'png'}`, { type }) : null;
+                        input.__croppedFile = blob ? new File([blob], `${name}.${transparent ? 'png' : 'jpg'}`, { type }) : null;
                     }
                     resolve(input.__croppedFile);
                 }, type, 0.9);
@@ -8794,9 +8768,9 @@ function attachImageFrame(input, field, container) {
                 return;
             }
             image = opened;
-            state = frameStart(image.naturalWidth, image.naturalHeight, ratio);
-            zoom.min = String(frameLeastZoom(image.naturalWidth, image.naturalHeight, ratio, safe, crop.round));
-            zoom.max = String(3 * Math.max(image.naturalWidth / image.naturalHeight / ratio, ratio * image.naturalHeight / image.naturalWidth));
+            state = { zoom: 1, x: 0, y: 0 };
+            zoom.min = '1';
+            zoom.max = '4';
             zoom.value = String(state.zoom);
             tool.classList.remove('d-none');
             draw();
@@ -14586,12 +14560,16 @@ async function runRowAction(button) {
     const answer = result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : {};
     const after = { ...before, ...answer };
     entityCaches.get(schema.entity)?.updateRowByUid(before.uid, after);
-    record.data(after);
+    // The answer came late: the list has turned to other records, this place in it is another one's.
+    const same = record.data()?.uid === before.uid;
+    if (same) {
+        record.data(after);
+    }
     window.showSnackbar?.(resolveDynamicFormMessage(result, 'Saved.'), 'success');
 
     // The same record open beside the list shows the new values too, unless it is being edited.
     const panel = list.closest(TABLE_SELECTOR_INBOX_VIEW_CONTAINER)?.__rightPanel;
-    if (panel && line.classList.contains(TABLE_CLASS_BG_PRIMARY_SUBTLE) && !shouldWarnBeforeReplacingDetail(panel)) {
+    if (same && panel && line.classList.contains(TABLE_CLASS_BG_PRIMARY_SUBTLE) && !shouldWarnBeforeReplacingDetail(panel)) {
         loadDetailComponent(panel, schema, after);
         setInboxRowSelection(line);
     }
