@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (31 Dec): after the review
+- **A quick button's answer that comes late changes only its own row**: after a new page or search it could show the old record in place of another one, or give no message when the list had become shorter.
+
+### Added (31 Dec): pictures in a fixed shape
+- **A file field can take a picture in one fixed shape** (`"crop": {"frame": true, …}`): the picture always fills a box of that shape; drag it to choose what is seen, zoom in, and see how it will look in each place (`"previews"`). The part seen everywhere (`"safe"`) or the circle (`"round"`) is marked. The field's help, with the suggested size, is right under the field. Other fields with `crop` are as before.
+
 ### Fixed (30 Dec): after the review
 - **The uid in a form's address is encoded**, and *Create* on a list of one record (`uid_from`) takes only a value that looks like a uid: with anything else in the page's address there is no button. A made-up link could send the form to another address of the site.
 - **A list that is switched off isn't shown** at its address, as before the page brought its own table (`TableSchema::forScripts()`, the same for the page and the API).

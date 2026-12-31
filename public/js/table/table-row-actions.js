@@ -37,8 +37,8 @@ async function runRowAction(button) {
     if (!action || !line) {
         return;
     }
-    const record = $(list).DataTable().row(line);
-    const before = record.data();
+    const table = $(list).DataTable();
+    const before = table.row(line).data();
     const buttons = [...line.querySelectorAll('[data-row-action]')];
     buttons.forEach((each) => { each.disabled = true; });
 
@@ -59,14 +59,19 @@ async function runRowAction(button) {
     const answer = result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : {};
     const after = { ...before, ...answer };
     entityCaches.get(schema.entity)?.updateRowByUid(before.uid, after);
-    record.data(after);
+    // By its uid: when the answer comes late, its place can be another record's, or gone.
+    const record = table.row((index, data) => data?.uid === before.uid);
+    const row = record.any() ? record.node() : null;
+    if (record.any()) {
+        record.data(after);
+    }
     window.showSnackbar?.(resolveDynamicFormMessage(result, 'Saved.'), 'success');
 
     // The same record open beside the list shows the new values too, unless it is being edited.
     const panel = list.closest(TABLE_SELECTOR_INBOX_VIEW_CONTAINER)?.__rightPanel;
-    if (panel && line.classList.contains(TABLE_CLASS_BG_PRIMARY_SUBTLE) && !shouldWarnBeforeReplacingDetail(panel)) {
+    if (panel && row?.classList.contains(TABLE_CLASS_BG_PRIMARY_SUBTLE) && !shouldWarnBeforeReplacingDetail(panel)) {
         loadDetailComponent(panel, schema, after);
-        setInboxRowSelection(line);
+        setInboxRowSelection(row);
     }
     list.dispatchEvent(new CustomEvent('lab-table:row-action', { bubbles: true, detail: { action, before, after } }));
 }
