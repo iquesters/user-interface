@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (31 Dec): pictures in a fixed shape
+- **A file field can take a picture in one fixed shape** (`"crop": {"frame": true, …}`): the picture lies behind a box of that shape, whole at first; drag it, zoom it, and see how it will look in each place (`"previews"`). The part seen everywhere (`"safe"`) or the circle (`"round"`) is marked. Where the picture doesn't reach, a blurred copy of it fills the box; a logo stays empty there (`"fill": "none"`). Other fields with `crop` are as before.
+- `Support\FixedPicture` keeps an uploaded picture in that shape on the server too, also one sent without the box, and can do the same for pictures stored before.
+
 ### Fixed (30 Dec): after the review
 - **The uid in a form's address is encoded**, and *Create* on a list of one record (`uid_from`) takes only a value that looks like a uid: with anything else in the page's address there is no button. A made-up link could send the form to another address of the site.
 - **A list that is switched off isn't shown** at its address, as before the page brought its own table (`TableSchema::forScripts()`, the same for the page and the API).

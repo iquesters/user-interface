@@ -405,8 +405,10 @@ async function addField(field, addTo,formMeta) {
             attachColorSwatches(input, field, fragment);
         }
 
-        // "crop": choose the area of an image before it is uploaded.
-        if (field.type === 'file' && field.crop && typeof attachImageCrop === 'function') {
+        // "crop": choose the area of an image before it is uploaded; with "frame", in a fixed shape.
+        if (field.type === 'file' && field.crop && field.crop.frame && typeof attachImageFrame === 'function') {
+            attachImageFrame(input, field, fragment);
+        } else if (field.type === 'file' && field.crop && typeof attachImageCrop === 'function') {
             attachImageCrop(input, field, fragment);
         }
 
@@ -497,16 +499,18 @@ function attachCharCount(control, field, container) {
  * "currentImage" on a file field: under the input, the picture saved now (field._currentImageUrl,
  * from the form's data) with "Current"; choosing a file shows it instead ("New, saved with the
  * form"); nothing saved and nothing chosen: nothing shown. "currentImageShape": "wide" for a banner.
+ * With "crop": { "frame": true }: in that shape, and a chosen picture shows in its box only.
  */
 function attachCurrentImage(input, field, fragment) {
     const saved = typeof field._currentImageUrl === 'string' && field._currentImageUrl !== '' ? field._currentImageUrl : null;
-    const wide = field.currentImageShape === 'wide';
+    const framed = field.crop && field.crop.frame ? Number(field.crop.aspectRatio) || 1 : null;
+    const wide = framed ? framed > 1.2 : field.currentImageShape === 'wide';
     const box = document.createElement('div');
     box.className = 'lab-current-image d-flex align-items-center gap-3 mt-2';
     const img = document.createElement('img');
     img.alt = '';
     img.className = 'rounded border bg-white';
-    img.style.cssText = wide ? 'width: 240px; max-width: 100%; aspect-ratio: 16 / 5; object-fit: cover;' : 'width: 72px; height: 72px; object-fit: contain;';
+    img.style.cssText = wide ? 'width: 240px; max-width: 100%; aspect-ratio: ' + (framed || '16 / 5') + '; object-fit: cover;' : 'width: 72px; height: 72px; object-fit: contain;';
     // The chosen file is drawn here, not loaded by an address made from it (no blob: URL in the page).
     const chosen = document.createElement('canvas');
     chosen.className = img.className + ' d-none';
@@ -537,7 +541,9 @@ function attachCurrentImage(input, field, fragment) {
     const show = () => {
         const turn = ++shown;
         const file = input.__croppedFile || (input.files && input.files[0]) || null;
-        if (file && /^image\//.test(file.type || '')) {
+        if (framed && file) {
+            box.classList.add('d-none');
+        } else if (file && /^image\//.test(file.type || '')) {
             note.textContent = 'New, saved with the form';
             img.classList.add('d-none');
             chosen.classList.add('d-none');
