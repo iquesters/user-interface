@@ -74,7 +74,8 @@
                     foreach ((array) $condition['equals'] as $want) {
                         $holds = $holds || (is_bool($want)
                             ? in_array($value, [true, 1, '1', 'true'], true) === $want
-                            : (string) ($value ?? '') === (string) $want);
+                            // A group of checkboxes: any of its values.
+                            : collect(is_array($value) ? $value : [$value ?? ''])->contains(fn ($one) => is_scalar($one) && (string) $one === (string) $want));
                     }
                     if (! $holds) {
                         return false;

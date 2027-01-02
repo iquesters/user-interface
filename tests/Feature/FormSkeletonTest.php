@@ -60,6 +60,19 @@ class FormSkeletonTest extends TestCase
         $this->assertSame(1, $count('several-conditions', ['booking' => 'external', 'where' => 'online']));
     }
 
+    public function test_a_group_of_checkboxes_shows_a_field_by_any_of_its_values(): void
+    {
+        $by = fn (array $default) => ['id' => 'by', 'type' => 'checkbox', 'label' => 'By', 'default' => $default, 'options' => [['value' => 'email', 'label' => 'Email'], ['value' => 'sms', 'label' => 'SMS']]];
+        $subject = ['id' => 'subject', 'type' => 'textarea', 'rows' => 7, 'label' => 'Subject', 'showWhen' => ['field' => 'by', 'equals' => 'email']];
+        $shown = [];
+        foreach (['both' => ['sms', 'email'], 'other' => ['sms'], 'none' => []] as $slug => $default) {
+            $this->schema($slug, [$by($default), $subject]);
+            $shown[$slug] = substr_count(view('userinterface::components.form', ['id' => $slug, 'formData' => ''])->render(), 'calc(7 * 1.5rem');
+        }
+
+        $this->assertSame(['both' => 1, 'other' => 0, 'none' => 0], $shown);
+    }
+
     public function test_an_unknown_form_keeps_the_generic_placeholder(): void
     {
         $html = view('userinterface::components.form', ['id' => 'not-seeded', 'formData' => ''])->render();

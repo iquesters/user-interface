@@ -245,7 +245,9 @@ async function addField(field, addTo,formMeta) {
         const asRow = Array.isArray(field.options) && field.layout === 'row';
         if (Array.isArray(field.options)) {
             const text = asRow ? document.createElement(HTML_TAG.DIV) : fragment;
-            const options = asRow ? document.createElement(HTML_TAG.DIV) : fragment;
+            // Opt-in per schema: "searchable": true, for a long list (e.g. the people of an event).
+            const searchable = field.searchable === true && !asRow;
+            const options = asRow || searchable ? document.createElement(HTML_TAG.DIV) : fragment;
             if (asRow) {
                 fragment.classList.add('lab-check-row');
                 text.className = 'lab-check-row-text';
@@ -270,6 +272,9 @@ async function addField(field, addTo,formMeta) {
             });
             if (asRow) {
                 fragment.append(text, options);
+            }
+            if (searchable) {
+                addSearchableOptions(field, options, fragment);
             }
         } else {
             const div = createOptionInput(field, { value: 1, label: field.label }, INPUT_TYPE.CHECKBOX);
@@ -1310,6 +1315,65 @@ function createClearButton(row, opt) {
         (radios[0] || row).dispatchEvent(new Event('change', { bubbles: true }));
     });
     return button;
+}
+
+/**
+ * "searchable": true on a group of checkboxes: a search box over the options (their label and hint),
+ * which scroll in a box of their own, and how many are ticked. What is ticked stays ticked while the
+ * search hides it. Nothing typed in the search box is part of the form.
+ */
+function addSearchableOptions(field, options, addTo) {
+    const bar = document.createElement('div');
+    bar.className = 'd-flex align-items-center gap-2 mb-1';
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.id = `${getFieldDomId(field)}-search`;
+    search.className = 'form-control form-control-sm';
+    search.autocomplete = 'off';
+    search.setAttribute('placeholder', 'Search');
+    search.setAttribute('aria-label', `Search: ${field.label || field.id}`);
+    const count = document.createElement('span');
+    count.className = 'small text-body-secondary text-nowrap';
+    count.setAttribute('aria-live', 'polite');
+    bar.append(search, count);
+
+    options.className = 'border rounded p-2';
+    options.style.maxHeight = '15rem';
+    options.style.overflowY = 'auto';
+    const nothing = document.createElement('p');
+    nothing.className = 'small text-body-secondary mb-0 d-none';
+    nothing.textContent = 'Nothing found.';
+    const all = [...options.children];
+    options.appendChild(nothing);
+
+    const showCount = () => {
+        count.textContent = `${all.filter((option) => option.querySelector('input')?.checked).length} of ${all.length} chosen`;
+    };
+    const find = () => {
+        const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+        let found = 0;
+        all.forEach((option) => {
+            const text = option.textContent.toLowerCase();
+            const hit = words.every((word) => text.includes(word));
+            option.classList.toggle('d-none', !hit);
+            if (hit) found += 1;
+        });
+        nothing.classList.toggle('d-none', found > 0);
+    };
+    search.addEventListener('input', (event) => {
+        event.stopPropagation();
+        find();
+    });
+    search.addEventListener('change', (event) => event.stopPropagation());
+    // Enter searches; it doesn't send the form.
+    search.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') event.preventDefault();
+    });
+    options.addEventListener('change', showCount);
+
+    find();
+    showCount();
+    addTo.append(bar, options);
 }
 
 // ✅ Create radio/checkbox option div

@@ -7,7 +7,7 @@
         "node": ">=18"
     },
     "scripts": {
-        "test": "node --test tests/js/form-fields.test.mjs tests/js/api-client.test.mjs tests/js/record-history.test.mjs tests/js/list-values.test.mjs tests/js/field-conditions.test.mjs tests/js/form-delete.test.mjs tests/js/row-actions.test.mjs tests/js/record-components.test.mjs tests/js/image-frame.test.mjs",
+        "test": "node --test tests/js/form-fields.test.mjs tests/js/api-client.test.mjs tests/js/record-history.test.mjs tests/js/list-values.test.mjs tests/js/field-conditions.test.mjs tests/js/form-delete.test.mjs tests/js/row-actions.test.mjs tests/js/record-components.test.mjs tests/js/image-frame.test.mjs tests/js/searchable-options.test.mjs",
         "build": "node scripts/build-js.mjs",
         "build:check": "node scripts/build-js.mjs --check",
         "libs": "node scripts/fetch-vendor-libs.mjs"
