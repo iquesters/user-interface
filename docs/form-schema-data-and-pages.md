@@ -43,6 +43,12 @@ In view mode, a select or radio field shows the option label, not the stored val
 ]}
 ```
 
+**A long list of checkboxes** (e.g. the people of an event): `"searchable": true` puts a search box over the options and lets them scroll in a box of their own, with how many are ticked. It searches the label and the `hint`; what is ticked stays ticked while the search hides it.
+
+```json
+{ "id": "people", "type": "checkbox", "label": "People", "searchable": true, "optionsFrom": { "url": "/events/manage/{uid}/message/people" } }
+```
+
 ## Repeatable group
 
 `"type": "repeater"` edits a list of rows that all have the same fields. Business entity forms use it for a has-many part.

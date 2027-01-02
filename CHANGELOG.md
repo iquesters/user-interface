@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (2 Jan): a search box over a long list of choices
+- **A group of checkboxes with `"searchable": true`** has a search box (label and hint) over its options, which scroll in a box of their own, and says how many are ticked. Ticks stay while a search hides them. Groups without the key are as before.
+
+### Fixed (2 Jan)
+- **A field shown by a group of checkboxes that starts ticked** (`showWhen` on a group with a `default`) stopped the page with an error while the form's placeholder was drawn.
+
 ### Fixed (31 Dec): after the review
 - **A quick button's answer that comes late changes only its own row**: after a new page or search it could show the old record in place of another one, or give no message when the list had become shorter.
 
